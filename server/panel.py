@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from fastapi import APIRouter, Body, Depends, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 
 from auth import verify_token
 from state import state
@@ -20,6 +20,14 @@ def panel():
 @router.get("/state", dependencies=[Depends(verify_token)])
 def get_state():
     return state.snapshot()
+
+
+@router.get("/last-image", dependencies=[Depends(verify_token)])
+def last_image():
+    data = state.get_image()
+    if not data:
+        raise HTTPException(status_code=404, detail="Aun no hay fotos")
+    return Response(content=data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 @router.get("/config", dependencies=[Depends(verify_token)])

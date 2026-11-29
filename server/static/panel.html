@@ -25,6 +25,7 @@
   .dot.on { background:var(--ok); }
   .reading { white-space:pre-wrap; font-size:1.15rem; }
   .meta { color:var(--muted); font-size:.9rem; margin-top:8px; }
+  #photo { width:100%; border-radius:10px; border:1px solid var(--line); display:none; background:#000; }
   .msg { color:var(--warn); min-height:1.4em; }
 </style>
 </head>
@@ -66,6 +67,12 @@
   </section>
 
   <section class="card">
+    <label>Ultima foto</label>
+    <img id="photo" alt="Ultima foto tomada por los lentes">
+    <div class="meta" id="nophoto">Todavia no hay fotos.</div>
+  </section>
+
+  <section class="card">
     <label>Ultima lectura</label>
     <div class="reading" id="last" aria-live="polite">Todavia no hay lecturas.</div>
     <div class="meta" id="meta"></div>
@@ -75,12 +82,23 @@
 const $ = id => document.getElementById(id);
 let token = sessionStorage.getItem("token") || "";
 $("token").value = token;
-let timer = null, volTimer = null, busy = false;
+let timer = null, volTimer = null, busy = false, lastPhotoTime = 0;
 
 async function api(path, options = {}) {
   const res = await fetch(path, { ...options, headers: { "X-Token": token, "Content-Type": "application/json" } });
   if (!res.ok) throw new Error(res.status === 401 ? "Token incorrecto" : "Error " + res.status);
   return res.json();
+}
+async function loadPhoto() {
+  try {
+    const res = await fetch("/last-image", { headers: { "X-Token": token } });
+    if (!res.ok) return;
+    const url = URL.createObjectURL(await res.blob());
+    const img = $("photo");
+    if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
+    img.dataset.url = url; img.src = url; img.style.display = "block";
+    $("nophoto").style.display = "none";
+  } catch (e) {}
 }
 async function send(changes) {
   try { await api("/config", { method: "POST", body: JSON.stringify(changes) }); refresh(); }
@@ -103,6 +121,7 @@ async function refresh() {
     if (s.last) {
       $("last").textContent = s.last.text || "(sin texto)";
       const when = new Date(s.last.time * 1000).toLocaleTimeString();
+      if (s.last.time !== lastPhotoTime) { lastPhotoTime = s.last.time; loadPhoto(); }
       $("meta").textContent = modeNames[s.last.mode] + " · " + when + (s.last.mode === "leer" ? " · confianza " + Math.round(s.last.conf * 100) + "%" : "") + " · " + s.last.hint;
     }
   } catch (e) { $("msg").textContent = e.message; }

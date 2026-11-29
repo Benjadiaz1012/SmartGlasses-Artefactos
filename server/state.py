@@ -11,6 +11,7 @@ class State:
         self.config = {"mode": "leer", "auto": False, "volume": 70}
         self._capture_requested = False
         self.last = None
+        self.last_image = None  # solo en memoria, nunca se guarda en disco
         self.glasses_seen = 0.0
 
     def get_config(self):
@@ -43,12 +44,17 @@ class State:
             self._capture_requested = False
             return data
 
-    def record(self, mode, text, conf, hint):
+    def record(self, mode, text, conf, hint, image_jpeg=None):
         with self._lock:
+            self.last_image = image_jpeg
             self.last = {
                 "mode": mode, "text": text, "conf": conf,
                 "hint": hint, "time": time.time(),
             }
+
+    def get_image(self):
+        with self._lock:
+            return self.last_image
 
     def snapshot(self):
         with self._lock:

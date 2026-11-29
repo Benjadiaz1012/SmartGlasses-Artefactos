@@ -39,6 +39,17 @@ logger = logging.getLogger("uvicorn.error")
 app.include_router(panel_router)
 
 
+def _thumbnail(image: Image.Image) -> bytes:
+    """Miniatura JPEG de la ultima foto para el panel (solo en memoria)."""
+
+    thumb = image.convert("RGB")
+    thumb.thumbnail((1024, 1024))
+    buffer = BytesIO()
+    thumb.save(buffer, format="JPEG", quality=80)
+
+    return buffer.getvalue()
+
+
 @app.get("/")
 def root():
     return {
@@ -181,7 +192,7 @@ def process_image(
                 "Intenta de nuevo."
             )
 
-    state.record(mode, text, conf, hint)
+    state.record(mode, text, conf, hint, _thumbnail(image))
 
     # 5. Generar audio
     try:

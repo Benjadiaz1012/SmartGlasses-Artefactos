@@ -68,4 +68,12 @@ assert a["capture_now"] is True and b["capture_now"] is False and a["mode"] == "
 # 8) la ultima lectura y el estado de los lentes llegan al panel
 s = c.get("/state", headers=H).json()
 assert s["glasses_online"] is True and s["last"]["hint"] == "vlm_error", s
+# 9) ultima foto para el panel: exige token y sirve un JPEG
+assert c.get("/last-image").status_code == 401
+img = c.get("/last-image", headers=H)
+assert img.status_code == 200 and img.headers["content-type"] == "image/jpeg"
+assert Image.open(io.BytesIO(img.content)).size == (300, 200)
+big = io.BytesIO(); Image.new("RGB", (3000, 2000), "gray").save(big, "JPEG")
+c.post("/process", headers=H, files={"file": ("b.jpg", big.getvalue(), "image/jpeg")}, data={"mode": "leer"})
+assert max(Image.open(io.BytesIO(c.get("/last-image", headers=H).content)).size) <= 1024
 print("SERVIDOR: TODAS LAS PRUEBAS OK")
