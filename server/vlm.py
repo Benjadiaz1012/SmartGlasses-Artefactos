@@ -16,7 +16,13 @@ from PIL import Image
 
 VLM_URL = os.getenv("VLM_URL", "").strip().rstrip("/")
 VLM_MODEL = os.getenv("VLM_MODEL", "gemma4:e4b").strip()
-VLM_TIMEOUT = float(os.getenv("VLM_TIMEOUT", "90"))
+VLM_TIMEOUT = float(os.getenv("VLM_TIMEOUT", "180"))
+
+# Cuanto tiempo se queda el modelo cargado en memoria tras responder
+VLM_KEEP_ALIVE = os.getenv("VLM_KEEP_ALIVE", "30m")
+
+# Limite de palabras generadas (las respuestas para la persona son cortas)
+VLM_MAX_TOKENS = int(os.getenv("VLM_MAX_TOKENS", "200"))
 VLM_MAX_SIDE = 1024
 
 PROMPTS = {
@@ -54,21 +60,58 @@ def ask(image: Image.Image, mode: str) -> str:
     buffer = io.BytesIO()
     image.save(buffer, format="JPEG", quality=88)
 
+    payload = {
+        "model": VLM_MODEL,
+        "stream": False,
+        # Sin razonamiento interno: tarda menos y evita respuestas vacias
+        "think": False,
+        "keep_alive": VLM_KEEP_ALIVE,
+        "options": {"num_predict": VLM_MAX_TOKENS},
+        "messages": [{
+            "role": "user",
+            "content": PROMPTS[mode],
+            "images": [base64.b64encode(buffer.getvalue()).decode()],
+        }],
+    }
+
     response = requests.post(
-        VLM_URL + "/api/chat",
-        json={
-            "model": VLM_MODEL,
-            "stream": False,
-            "messages": [{
-                "role": "user",
-                "content": PROMPTS[mode],
-                "images": [base64.b64encode(buffer.getvalue()).decode()],
-            }],
-        },
-        timeout=VLM_TIMEOUT,
+        VLM_URL + "/api/chat", json=payload, timeout=VLM_TIMEOUT
     )
+
+    # Versiones de Ollama o modelos que no aceptan "think": reintentar sin el
+    if response.status_code == 400 and "think" in response.text.lower():
+        payload.pop("think")
+        response = requests.post(
+            VLM_URL + "/api/chat", json=payload, timeout=VLM_TIMEOUT
+        )
+
     response.raise_for_status()
     text = clean_answer(response.json()["message"]["content"])
     if not text:
         raise ValueError("Respuesta vacia del modelo")
     return text
+
+
+def warmup() -> bool:
+    """Carga el modelo en memoria (sin imagen) para que la primera lectura
+    real no tarde minutos. Devuelve True si respondio."""
+
+    if not available():
+        return False
+
+    try:
+        response = requests.post(
+            VLM_URL + "/api/chat",
+            json={
+                "model": VLM_MODEL,
+                "stream": False,
+                "keep_alive": VLM_KEEP_ALIVE,
+                "options": {"num_predict": 1},
+                "messages": [{"role": "user", "content": "Hola"}],
+            },
+            timeout=VLM_TIMEOUT,
+        )
+        return response.ok
+
+    except requests.RequestException:
+        return False

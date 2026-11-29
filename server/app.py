@@ -90,6 +90,17 @@ def _save_result(photo, payload: dict):
 app.include_router(panel_router)
 
 
+@app.on_event("startup")
+def _warm_up_vlm():
+    """Precarga Gemma en segundo plano para que la primera foto de billetes
+    o descripcion no espere a que cargue el modelo."""
+
+    if vlm.available():
+        import threading
+
+        threading.Thread(target=vlm.warmup, daemon=True).start()
+
+
 def _thumbnail(image: Image.Image) -> bytes:
     """Miniatura JPEG de la ultima foto para el panel (solo en memoria)."""
 

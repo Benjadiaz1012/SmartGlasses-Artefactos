@@ -19,8 +19,8 @@ seen = {}
 class Fake(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        seen["model"] = body["model"]; seen["has_image"] = bool(body["messages"][0]["images"])
-        seen["prompt"] = body["messages"][0]["content"]
+        seen["model"] = body["model"]; seen["has_image"] = bool(body["messages"][0].get("images"))
+        seen["prompt"] = body["messages"][0]["content"]; seen["think"] = body.get("think", "ausente"); seen["keep"] = body.get("keep_alive"); seen["tokens"] = (body.get("options") or {}).get("num_predict")
         out = json.dumps({"message": {"content": "Un billete de cinco dolares."}}).encode()
         self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(out)
     def log_message(self, *a): pass
@@ -45,6 +45,7 @@ vlm.VLM_URL = f"http://127.0.0.1:{srv.server_port}"; vlm.VLM_MODEL = "gemma-prue
 r = c.post("/process", headers=H, files={"file": ("a.jpg", photo(), "image/jpeg")}, data={"mode": "billetes"}).json()
 assert r["hint"] == "ok" and r["text"] == "Un billete de cinco dolares." and r["audio"], r
 assert seen["model"] == "gemma-prueba" and seen["has_image"] and "billetes" in seen["prompt"]
+assert seen["think"] is False and seen["keep"] and seen["tokens"] == 200, seen
 # 3) VLM caido -> error hablado, no 500
 vlm.VLM_URL = "http://127.0.0.1:1"
 r = c.post("/process", headers=H, files={"file": ("a.jpg", photo(), "image/jpeg")}, data={"mode": "describir"})
@@ -80,4 +81,9 @@ assert max(Image.open(io.BytesIO(c.get("/last-image", headers=H).content)).size)
 assert vlm.clean_answer("<|channel>thought\nrazonando<channel|>Un billete de cinco.") == "Un billete de cinco."
 assert vlm.clean_answer("<think>x</think> Hola") == "Hola"
 assert vlm.clean_answer("  Solo respuesta  ") == "Solo respuesta"
+# precarga del modelo: no manda imagen y responde
+import vlm as _vlm
+_vlm.VLM_URL = f"http://127.0.0.1:{srv.server_port}"
+assert _vlm.warmup() is True
+assert seen["has_image"] is False
 print("SERVIDOR: TODAS LAS PRUEBAS OK")
