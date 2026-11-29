@@ -1,5 +1,7 @@
 import os
+import threading
 
+import numpy as np
 import pytesseract
 from PIL import Image, ImageOps
 from pytesseract import Output
@@ -9,13 +11,123 @@ from pytesseract import Output
 OCR_PSM = os.getenv("OCR_PSM", "3")
 OCR_MIN_WORD_CONF = float(os.getenv("OCR_MIN_WORD_CONF", "0"))
 
+# Motor: "tesseract" (por defecto) o "easyocr" (pip install easyocr)
+OCR_ENGINE = os.getenv("OCR_ENGINE", "tesseract").strip().lower()
+
+# Lado maximo de la imagen para EasyOCR (limita el tiempo de proceso)
+EASYOCR_MAX_SIDE = int(os.getenv("EASYOCR_MAX_SIDE", "1600"))
+
+_easy_reader = None
+_easy_lock = threading.Lock()
+
+
+def _get_easy_reader():
+    """Carga EasyOCR una sola vez (espanol e ingles; GPU si hay)."""
+
+    global _easy_reader
+
+    with _easy_lock:
+
+        if _easy_reader is None:
+
+            import easyocr
+
+            try:
+                import torch
+                gpu = torch.cuda.is_available()
+            except ImportError:
+                gpu = False
+
+            _easy_reader = easyocr.Reader(
+                ["es", "en"],
+                gpu=gpu,
+                verbose=False
+            )
+
+        return _easy_reader
+
+
+def group_lines(detections):
+    """Ordena detecciones de EasyOCR en renglones de arriba a abajo
+    y de izquierda a derecha. detections: (caja, texto, confianza)."""
+
+    items = []
+
+    for box, text, conf in detections:
+
+        ys = [p[1] for p in box]
+        xs = [p[0] for p in box]
+
+        items.append({
+            "text": text.strip(),
+            "conf": float(conf),
+            "x": min(xs),
+            "yc": (min(ys) + max(ys)) / 2,
+            "h": max(ys) - min(ys),
+        })
+
+    items.sort(key=lambda i: i["yc"])
+
+    lines = []
+
+    for item in items:
+
+        if lines and abs(item["yc"] - lines[-1][0]["yc"]) < 0.6 * max(
+            item["h"], lines[-1][0]["h"]
+        ):
+            lines[-1].append(item)
+
+        else:
+            lines.append([item])
+
+    ordered = []
+
+    for line in lines:
+        ordered.extend(sorted(line, key=lambda i: i["x"]))
+
+    return ordered
+
+
+def _extract_easyocr(image: Image.Image, min_word_conf: float) -> dict:
+
+    rgb = image.convert("RGB")
+    rgb.thumbnail((EASYOCR_MAX_SIDE, EASYOCR_MAX_SIDE))
+
+    reader = _get_easy_reader()
+
+    with _easy_lock:
+        detections = reader.readtext(np.asarray(rgb))
+
+    kept = [
+        item
+        for item in group_lines(detections)
+        if item["text"] and item["conf"] * 100 >= min_word_conf
+    ]
+
+    words = sum(len(item["text"].split()) for item in kept)
+
+    average = (
+        sum(item["conf"] for item in kept) / len(kept)
+        if kept else 0
+    )
+
+    return {
+        "text": " ".join(item["text"] for item in kept),
+        "conf": round(average, 4),
+        "words": words
+    }
+
 
 def extract_text(
     image: Image.Image,
     psm: str | None = None,
-    min_word_conf: float | None = None
+    min_word_conf: float | None = None,
+    engine: str | None = None
 ) -> dict:
-    """Reconoce texto. psm y min_word_conf se pueden forzar (evaluacion)."""
+    """Reconoce texto. psm, min_word_conf y engine se pueden forzar
+    (evaluacion)."""
+
+    engine = (engine or OCR_ENGINE).lower()
 
     psm = str(psm if psm is not None else OCR_PSM)
     min_word_conf = (
@@ -23,6 +135,9 @@ def extract_text(
         if min_word_conf is None
         else min_word_conf
     )
+
+    if engine == "easyocr":
+        return _extract_easyocr(image, max(0, min_word_conf))
 
     # Convertir la imagen a escala de grises
     image = ImageOps.grayscale(image)

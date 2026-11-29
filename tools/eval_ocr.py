@@ -1,7 +1,7 @@
 """Evalua el OCR sobre un banco de fotos y mide el WER.
 
 Uso (desde la carpeta server, con el venv activo):
-    python ../tools/eval_ocr.py ../tools/bank
+    python ../tools/eval_ocr.py ../tools/bank [--easyocr]
 
 El banco es una carpeta con pares: foto1.jpg + foto1.txt (texto real).
 Prueba varias configuraciones y muestra el WER medio de cada una.
@@ -42,22 +42,31 @@ def main(folder):
     if not pairs:
         sys.exit("No hay pares foto + .txt en " + str(folder))
 
-    configs = [(p, c) for p in ("3", "4", "6", "11") for c in (0, 30, 50)]
+    configs = [("tesseract", p, c) for p in ("3", "4", "6", "11") for c in (0, 30, 50)]
+    if "--easyocr" in sys.argv:
+        configs += [("easyocr", "-", c) for c in (0, 30, 50)]
     print(f"{len(pairs)} fotos\n")
-    print(f"{'psm':>4} {'conf_min':>9} {'WER medio':>10}")
+    print(f"{'motor':>10} {'psm':>4} {'conf_min':>9} {'WER medio':>10}")
     best = None
-    for psm, min_conf in configs:
+    for engine, psm, min_conf in configs:
         scores = []
         for img, ref in pairs:
             with Image.open(img) as im:
-                out = extract_text(im, psm=psm, min_word_conf=min_conf)
+                out = extract_text(
+                    im,
+                    psm=None if psm == "-" else psm,
+                    min_word_conf=min_conf,
+                    engine=engine
+                )
             scores.append(wer(ref, out["text"]))
         mean = sum(scores) / len(scores)
-        print(f"{psm:>4} {min_conf:>9} {mean:>9.1%}")
+        print(f"{engine:>10} {psm:>4} {min_conf:>9} {mean:>9.1%}")
         if best is None or mean < best[0]:
-            best = (mean, psm, min_conf)
-    print(f"\nMejor: OCR_PSM={best[1]}  OCR_MIN_WORD_CONF={best[2]}  (WER {best[0]:.1%})")
+            best = (mean, engine, psm, min_conf)
+    extra = f"  OCR_PSM={best[2]}" if best[1] == "tesseract" else ""
+    print(f"\nMejor: OCR_ENGINE={best[1]}{extra}  OCR_MIN_WORD_CONF={best[3]}  (WER {best[0]:.1%})")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).parent / "bank")
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    main(args[0] if args else Path(__file__).parent / "bank")
