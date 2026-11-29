@@ -43,6 +43,14 @@ BLUR_MIN = float(
     os.getenv("BLUR_MIN", "20")
 )
 
+# Giro de la imagen: "180" si la camara esta montada al reves
+CAPTURE_ROTATION = os.getenv("CAPTURE_ROTATION", "0")
+
+# Enfoque: "auto" o "manual". En manual, LENS_POSITION son dioptrias
+# (1 / distancia en metros): 25 cm = 4.0, 30 cm = 3.3, 20 cm = 5.0
+FOCUS_MODE = os.getenv("FOCUS_MODE", "auto")
+LENS_POSITION = os.getenv("LENS_POSITION", "4.0")
+
 CAPTURE_WIDTH = os.getenv("CAPTURE_WIDTH", "2304")
 CAPTURE_HEIGHT = os.getenv("CAPTURE_HEIGHT", "1296")
 
@@ -146,10 +154,22 @@ def capture(image_path: Path):
         "-o", str(image_path)
     ]
 
-    autofocus = [
-        "--autofocus-mode", "auto",
-        "--autofocus-on-capture"
-    ]
+    if CAPTURE_ROTATION in ("180",):
+        base += ["--rotation", CAPTURE_ROTATION]
+
+    if FOCUS_MODE == "manual":
+
+        autofocus = [
+            "--autofocus-mode", "manual",
+            "--lens-position", LENS_POSITION
+        ]
+
+    else:
+
+        autofocus = [
+            "--autofocus-mode", "auto",
+            "--autofocus-on-capture"
+        ]
 
     try:
 

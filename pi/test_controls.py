@@ -8,6 +8,7 @@ from gpiozero.pins.mock import MockFactory
 Device.pin_factory = MockFactory()
 
 import glasses
+_capture_real = glasses.capture
 from controls import Controller, attach_hardware, BTN_READ_PIN
 
 def wav(seconds=1.0, rate=16000):
@@ -149,4 +150,17 @@ glasses.calculate_sharpness = lambda p: 1.0
 assert glasses.process_once("leer", auto=True) is None and spoken_local == []   # borroso: silencioso
 assert glasses.process_once("leer", auto=False) is None and spoken_local        # manual si avisa
 
+# 14) giro y enfoque manual en la captura
+glasses.capture = _capture_real
+seen2 = []
+glasses.subprocess.run = lambda cmd, **kw: seen2.append(cmd)
+glasses.CAPTURE_ROTATION = "180"; glasses.FOCUS_MODE = "manual"; glasses.LENS_POSITION = "4.0"
+glasses.capture(glasses.Path("/tmp/y.jpg"))
+cmd = seen2[0]
+assert cmd[cmd.index("--rotation") + 1] == "180"
+assert cmd[cmd.index("--autofocus-mode") + 1] == "manual" and cmd[cmd.index("--lens-position") + 1] == "4.0"
+assert "--autofocus-on-capture" not in cmd
+glasses.CAPTURE_ROTATION = "0"; glasses.FOCUS_MODE = "auto"; seen2.clear()
+glasses.capture(glasses.Path("/tmp/y.jpg"))
+assert "--rotation" not in seen2[0] and "--autofocus-on-capture" in seen2[0]
 print("TODAS LAS PRUEBAS OK")
