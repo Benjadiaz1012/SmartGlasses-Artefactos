@@ -8,7 +8,7 @@ from gpiozero.pins.mock import MockFactory
 Device.pin_factory = MockFactory()
 
 import glasses
-from controls import Controller, attach_hardware, BTN_READ_PIN, BTN_MODE_PIN, LED_PIN
+from controls import Controller, attach_hardware, BTN_READ_PIN
 
 def wav(seconds=1.0, rate=16000):
     b = io.BytesIO()
@@ -21,34 +21,37 @@ def dur(data):
     with wave.open(io.BytesIO(data)) as w:
         return w.getnframes() / w.getframerate()
 
-def press(pin, secs):
+def press(pin, secs, settle=0.8):
     p = PINS[pin]
-    p.drive_low(); time.sleep(secs); p.drive_high(); time.sleep(0.8)
+    p.drive_low(); time.sleep(secs); p.drive_high(); time.sleep(settle)
 
 calls = {"process": [], "speak": [], "play": []}
 def process(mode):
     calls["process"].append(mode); time.sleep(0.3); return b"AUDIO-" + mode.encode()
 
 ctrl = Controller(process, calls["speak"].append, calls["play"].append)
-read_btn, mode_btn, led = attach_hardware(ctrl, hold_seconds=0.4)
-PINS = {BTN_READ_PIN: read_btn.pin, BTN_MODE_PIN: mode_btn.pin}
+button, led = attach_hardware(ctrl, hold_seconds=0.4, click_window=0.3)
+PINS = {BTN_READ_PIN: button.pin}
 
-# 1) boton 1 -> procesa en modo leer y LED parpadea mientras tanto
+# 1) una pulsacion -> lee en modo "leer"; LED apagado al terminar
 press(BTN_READ_PIN, 0.1)
+time.sleep(0.8)
 assert calls["process"] == ["leer"], calls
-# el LED debe estar apagado al terminar
-time.sleep(0.5)
 assert not ctrl.led.is_lit
-# 2) pulsacion corta boton 2 -> repite ultimo audio
-press(BTN_MODE_PIN, 0.1)
+# 2) doble pulsacion -> repite el ultimo audio y NO lee otra vez
+press(BTN_READ_PIN, 0.08, settle=0.05)
+press(BTN_READ_PIN, 0.08)
+time.sleep(0.6)
 assert calls["play"] == [b"AUDIO-leer"], calls
-# 3) pulsacion larga boton 2 -> cambia modo y NO repite
-press(BTN_MODE_PIN, 0.7)
+assert calls["process"] == ["leer"], calls
+# 3) mantener -> cambia de modo y no lee ni repite
+press(BTN_READ_PIN, 0.8)
 assert ctrl.mode == "billetes" and calls["speak"][-1] == "Modo billetes", calls
-assert len(calls["play"]) == 1
-# 4) boton 1 con nuevo modo
+assert len(calls["play"]) == 1 and len(calls["process"]) == 1, calls
+# 4) una pulsacion con el nuevo modo
 press(BTN_READ_PIN, 0.1)
-assert calls["process"][-1] == "billetes"
+time.sleep(0.8)
+assert calls["process"][-1] == "billetes", calls
 # 5) repetir sin audio previo
 c2 = Controller(process, calls["speak"].append, calls["play"].append)
 c2.on_repeat()

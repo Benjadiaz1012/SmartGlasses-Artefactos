@@ -1,17 +1,18 @@
 """Botones y LED de los lentes.
 
-Boton 1 (GPIO17): leer / capturar con el modo actual.
-Boton 2 (GPIO27): pulsacion corta = repetir ultimo audio;
-                  mantener 1.2 s = cambiar de modo.
+Un solo boton (GPIO17):
+  1 pulsacion          -> leer con el modo actual
+  2 pulsaciones rapidas -> repetir el ultimo audio
+  mantener 1.2 s        -> cambiar de modo
 LED (GPIO22): parpadea mientras se procesa.
 """
 
 import threading
 
 BTN_READ_PIN = 17
-BTN_MODE_PIN = 27
 LED_PIN = 22
 HOLD_SECONDS = 1.2
+CLICK_WINDOW = 0.35  # tiempo para detectar la segunda pulsacion
 
 MODE_NAMES = {
     "leer": "leer texto",
@@ -88,33 +89,51 @@ class Controller:
             self._lock.release()
 
 
-def attach_hardware(controller, hold_seconds=HOLD_SECONDS):
-    """Conecta Controller con los botones y el LED reales (o simulados)."""
+def attach_hardware(controller, hold_seconds=HOLD_SECONDS, click_window=CLICK_WINDOW):
+    """Conecta Controller con el boton y el LED reales (o simulados)."""
     from gpiozero import LED, Button
 
-    read_button = Button(BTN_READ_PIN, bounce_time=0.05)
-    mode_button = Button(BTN_MODE_PIN, hold_time=hold_seconds, bounce_time=0.05)
+    button = Button(BTN_READ_PIN, hold_time=hold_seconds, bounce_time=0.05)
     controller.led = LED(LED_PIN)
 
-    state = {"held": False}
+    state = {"held": False, "clicks": 0, "timer": None}
+    guard = threading.Lock()
 
-    def mode_held():
-        state["held"] = True
+    def dispatch():
+        with guard:
+            clicks = state["clicks"]
+            state["clicks"] = 0
+            state["timer"] = None
+        if clicks == 1:
+            controller.on_read()
+        elif clicks == 2:
+            controller.on_repeat()
+
+    def held():
+        with guard:
+            state["held"] = True
+            state["clicks"] = 0
+            if state["timer"]:
+                state["timer"].cancel()
+                state["timer"] = None
         threading.Thread(target=controller.on_next_mode, daemon=True).start()
 
-    def mode_released():
-        if state["held"]:
-            state["held"] = False
-        else:
-            threading.Thread(target=controller.on_repeat, daemon=True).start()
+    def released():
+        with guard:
+            if state["held"]:
+                state["held"] = False
+                return
+            state["clicks"] += 1
+            if state["timer"]:
+                state["timer"].cancel()
+            state["timer"] = threading.Timer(click_window, dispatch)
+            state["timer"].daemon = True
+            state["timer"].start()
 
-    read_button.when_pressed = lambda: threading.Thread(
-        target=controller.on_read, daemon=True
-    ).start()
-    mode_button.when_held = mode_held
-    mode_button.when_released = mode_released
+    button.when_held = held
+    button.when_released = released
 
-    return read_button, mode_button, controller.led
+    return button, controller.led
 
 
 def run(controller):
@@ -123,5 +142,5 @@ def run(controller):
 
     attach_hardware(controller)
     controller.speak("Lentes listos")
-    print("[LISTO] Boton 1: leer. Boton 2: repetir (corto) / modo (largo).")
+    print("[LISTO] 1 pulsacion: leer. 2: repetir. Mantener: cambiar de modo.")
     pause()
