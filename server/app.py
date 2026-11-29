@@ -17,6 +17,9 @@ import logging
 from ocr import extract_text
 from tts import generate_audio, audio_to_base64
 from auth import verify_token
+from panel import router as panel_router
+from state import state
+import vlm
 
 from config import (
     MIN_CONF,
@@ -32,6 +35,8 @@ app = FastAPI(
 )
 
 logger = logging.getLogger("uvicorn.error")
+
+app.include_router(panel_router)
 
 
 @app.get("/")
@@ -142,7 +147,7 @@ def process_image(
             hint = "ok"
             speech = text
 
-    else:
+    elif not vlm.available():
 
         text = ""
         conf = 0
@@ -152,6 +157,31 @@ def process_image(
         speech = (
             f"El modo {mode} todavía no está disponible."
         )
+
+    else:
+
+        try:
+
+            text = vlm.ask(image, mode)
+            conf = 0
+            words = len(text.split())
+            hint = "ok"
+            speech = text
+
+        except Exception:
+
+            logger.exception("Error en el modelo de vision")
+
+            text = ""
+            conf = 0
+            words = 0
+            hint = "vlm_error"
+            speech = (
+                "No pude analizar la imagen. "
+                "Intenta de nuevo."
+            )
+
+    state.record(mode, text, conf, hint)
 
     # 5. Generar audio
     try:
