@@ -312,3 +312,8 @@ def process_image(
         "audio_format": "wav",
         "info": info
     }
+
+
+# Preguntas habladas
+import ask_api  # noqa: E402
+app.include_router(ask_api.router)

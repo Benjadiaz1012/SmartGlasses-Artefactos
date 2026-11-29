@@ -30,7 +30,9 @@ calls = {"process": [], "speak": [], "play": []}
 def process(mode):
     calls["process"].append(mode); time.sleep(0.3); return b"AUDIO-" + mode.encode()
 
-ctrl = Controller(process, calls["speak"].append, calls["play"].append)
+asked = []
+ctrl = Controller(process, calls["speak"].append, calls["play"].append,
+                  ask=lambda: asked.append(1) or b"RESP")
 button, led = attach_hardware(ctrl, hold_seconds=0.4, click_window=0.3)
 PINS = {BTN_READ_PIN: button.pin}
 
@@ -39,16 +41,22 @@ press(BTN_READ_PIN, 0.1)
 time.sleep(0.8)
 assert calls["process"] == ["leer"], calls
 assert not ctrl.led.is_lit
-# 2) doble pulsacion -> repite el ultimo audio y NO lee otra vez
+# 2) doble pulsacion -> pregunta por voz y NO lee otra vez
 press(BTN_READ_PIN, 0.08, settle=0.05)
 press(BTN_READ_PIN, 0.08)
 time.sleep(0.6)
-assert calls["play"] == [b"AUDIO-leer"], calls
-assert calls["process"] == ["leer"], calls
+assert asked == [1] and calls["process"] == ["leer"], (asked, calls)
+# 2b) triple pulsacion -> repite el ultimo audio (la respuesta de la pregunta)
+press(BTN_READ_PIN, 0.06, settle=0.05)
+press(BTN_READ_PIN, 0.06, settle=0.05)
+press(BTN_READ_PIN, 0.06)
+time.sleep(0.6)
+assert calls["play"] == [b"RESP"], calls
+assert asked == [1] and calls["process"] == ["leer"], (asked, calls)
 # 3) mantener -> cambia de modo y no lee ni repite
 press(BTN_READ_PIN, 0.8)
 assert ctrl.mode == "billetes" and calls["speak"][-1] == "Modo billetes", calls
-assert len(calls["play"]) == 1 and len(calls["process"]) == 1, calls
+assert len(calls["play"]) == 1 and len(calls["process"]) == 1 and asked == [1], calls
 # 4) una pulsacion con el nuevo modo
 press(BTN_READ_PIN, 0.1)
 time.sleep(0.8)
@@ -84,9 +92,10 @@ glasses.subprocess.run = fake_run
 glasses.capture(glasses.Path("/tmp/x.jpg"))
 assert len(seen) == 2 and "--autofocus-mode" not in seen[1]
 
-# 10) tres pulsaciones rapidas -> activa/desactiva lectura automatica y avisa al servidor
+# 10) cuatro pulsaciones rapidas -> activa/desactiva lectura automatica y avisa al servidor
 changes = []
 ctrl.on_change = changes.append
+press(BTN_READ_PIN, 0.06, settle=0.05)
 press(BTN_READ_PIN, 0.06, settle=0.05)
 press(BTN_READ_PIN, 0.06, settle=0.05)
 press(BTN_READ_PIN, 0.06)
@@ -203,3 +212,13 @@ saved = list(glasses.Path(d).glob("foto_*.jpg"))
 assert len(saved) == 1 and saved[0].read_bytes() == b"JPEGDATA", saved
 glasses.PHOTO_DIR = ""
 print("TODAS LAS PRUEBAS OK")
+
+# Pregunta por voz con el boton
+asked = []
+cq = Controller(lambda mode, auto=False: b"x", lambda t: None, lambda a: None,
+                ask=lambda: asked.append(1) or b"resp")
+cq.on_ask()
+assert asked == [1] and cq.last_audio == b"resp"
+cn = Controller(lambda mode, auto=False: b"x", lambda t: None, lambda a: None)
+cn.on_ask()  # sin micrófono configurado: no falla
+print("PREGUNTA CON BOTON: OK")

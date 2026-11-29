@@ -1,0 +1,23 @@
+# Servicio de usuario: arranca los lentes al encender la Raspberry Pi.
+# Instalacion (en la Pi, ver README o instrucciones):
+#   mkdir -p ~/.config/systemd/user
+#   cp lentes.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now lentes.service
+#   sudo loginctl enable-linger smartglasses
+[Unit]
+Description=Lentes inteligentes
+After=network-online.target bluetooth.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/lentes
+EnvironmentFile=%h/lentes/.env
+ExecStartPre=%h/lentes/conectar_audifonos.sh
+ExecStart=%h/lentes/.venv/bin/python glasses.py --run
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

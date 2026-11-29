@@ -301,6 +301,72 @@ def ask_server(image_path: Path, mode: str):
 
 
 # ==============================
+# PREGUNTAS POR VOZ
+# ==============================
+
+# Microfono I2S (ver "arecord -l") y segundos que se graba cada pregunta
+MIC_DEVICE = os.getenv("MIC_DEVICE", "plughw:0,0")
+ASK_SECONDS = float(os.getenv("ASK_SECONDS", "5"))
+
+
+def record_question(seconds: float = ASK_SECONDS) -> bytes:
+    """Graba `seconds` del microfono y devuelve un WAV."""
+
+    result = subprocess.run(
+        [
+            "arecord",
+            "-D", MIC_DEVICE,
+            "-c", "1",
+            "-r", "48000",
+            "-f", "S32_LE",
+            "-t", "wav",
+            "-d", str(int(round(seconds))),
+            "-q",
+            "-",
+        ],
+        check=True,
+        capture_output=True,
+        timeout=seconds + 10,
+    )
+
+    return result.stdout
+
+
+def ask_by_voice(seconds: float = ASK_SECONDS):
+    """Graba una pregunta, la manda al servidor (que la responde sobre la
+    ultima foto o lectura) y reproduce la respuesta."""
+
+    try:
+        speak_local("Te escucho")
+    except (subprocess.SubprocessError, OSError):
+        pass
+
+    print(f"[MIC] Grabando {seconds:.0f} s...")
+
+    wav = record_question(seconds)
+
+    print("[RED] Enviando pregunta al servidor...")
+
+    response = requests.post(
+        SERVER_URL + "/ask",
+        files={"audio": ("pregunta.wav", wav, "audio/wav")},
+        headers={"X-Token": API_TOKEN},
+        timeout=TIMEOUT,
+    )
+
+    response.raise_for_status()
+
+    result = response.json()
+
+    print(f"Pregunta: {result['question']}")
+    print(f"Respuesta: {result['text']}")
+
+    play_audio(base64.b64decode(result["audio"], validate=True))
+
+    return result
+
+
+# ==============================
 # PROCESAMIENTO PRINCIPAL
 # ==============================
 
@@ -497,6 +563,12 @@ def main():
     )
 
     parser.add_argument(
+        "--ask",
+        action="store_true",
+        help="Hacer una pregunta por voz sobre la ultima foto"
+    )
+
+    parser.add_argument(
         "--ignore-blur",
         action="store_true"
     )
@@ -535,7 +607,8 @@ def main():
                     auto
                 ),
                 speak=speak_local,
-                play=play_audio
+                play=play_audio,
+                ask=lambda: base64.b64decode(ask_by_voice()["audio"])
             )
 
             run(
@@ -548,6 +621,10 @@ def main():
                 )
             )
 
+            return 0
+
+        if args.ask:
+            ask_by_voice()
             return 0
 
         process_once(

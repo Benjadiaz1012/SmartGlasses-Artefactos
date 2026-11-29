@@ -41,8 +41,7 @@ PROMPTS = {
     ),
     "describir": (
         "Eres un asistente para una persona con baja vision. Describe en español, "
-        "en dos o tres frases cortas, lo mas importante que se ve. Si hay texto "
-        "grande, mencionalo. Responde solo con texto plano, sin asteriscos, "
+        "en dos o tres frases cortas, lo mas importante que se ve. Menciona el texto solo si es lo principal de la imagen. Responde solo con texto plano, sin asteriscos, "
         "sin listas y sin introduccion."
     ),
 }

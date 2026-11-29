@@ -1,10 +1,11 @@
 """Botones y LED de los lentes.
 
 Un solo boton (GPIO17):
-  1 pulsacion          -> leer con el modo actual
-  2 pulsaciones rapidas -> repetir el ultimo audio
-  3 pulsaciones rapidas -> activar/desactivar lectura automatica
-  mantener 1.2 s        -> cambiar de modo
+  1 pulsacion          -> fotografiar y responder con el modo actual
+  2 pulsaciones rapidas -> hacer una pregunta por voz (microfono)
+  3 pulsaciones rapidas -> repetir el ultimo audio
+  4 pulsaciones rapidas -> activar/desactivar lectura automatica
+  mantener 1.2 s        -> cambiar de modo (leer, billetes, describir)
 LED (GPIO22): parpadea mientras se procesa.
 """
 
@@ -27,8 +28,10 @@ MODE_NAMES = {
 class Controller:
     """Logica de los botones, separada del hardware para poder probarla."""
 
-    def __init__(self, process, speak, play, modes=("leer", "billetes", "describir")):
+    def __init__(self, process, speak, play,
+                 modes=("leer", "billetes", "describir"), ask=None):
         self.process = process      # process(mode) -> bytes de audio | None
+        self.ask = ask              # ask() -> bytes de audio | None (pregunta por voz)
         self.speak = speak          # speak(texto)
         self.play = play            # play(bytes)
         self.modes = list(modes)
@@ -81,6 +84,26 @@ class Controller:
         finally:
             if not auto:
                 self._busy_led(False)
+            self._lock.release()
+
+    def on_ask(self):
+        if self.ask is None:
+            return
+        if not self._lock.acquire(blocking=False):
+            return
+        try:
+            self._busy_led(True)
+            audio = self.ask()
+            if audio:
+                self.last_audio = audio
+        except Exception as error:  # noqa: BLE001
+            print(f"[ERROR] {error}")
+            try:
+                self.speak("No pude hacer la pregunta. Intenta de nuevo.")
+            except Exception:  # noqa: BLE001
+                pass
+        finally:
+            self._busy_led(False)
             self._lock.release()
 
     def set_auto(self, enabled, announce=True):
@@ -150,8 +173,10 @@ def attach_hardware(controller, hold_seconds=HOLD_SECONDS, click_window=CLICK_WI
         if clicks == 1:
             controller.on_read()
         elif clicks == 2:
+            controller.on_ask()
+        elif clicks == 3:
             controller.on_repeat()
-        elif clicks >= 3:
+        elif clicks >= 4:
             controller.on_toggle_auto()
 
     def held():
@@ -248,5 +273,5 @@ def run(controller, remote=None, auto_interval=AUTO_INTERVAL):
         target=auto_loop, args=(controller, auto_interval), daemon=True
     ).start()
     controller.speak("Lentes listos")
-    print("[LISTO] 1 pulsacion: leer. 2: repetir. 3: automatico. Mantener: modo.")
+    print("[LISTO] 1 pulsacion: foto. 2: preguntar. 3: repetir. 4: automatico. Mantener: modo.")
     pause()
