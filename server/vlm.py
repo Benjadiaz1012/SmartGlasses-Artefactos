@@ -3,13 +3,14 @@
 Habla con un servidor compatible con la API de Ollama (por ejemplo Gemma 4).
 Configurar en .env:
     VLM_URL=http://localhost:11434
-    VLM_MODEL=gemma4:e4b      (confirma el nombre exacto con `ollama list`)
+    VLM_MODEL=gemma4:e2b      (confirma el nombre exacto con `ollama list`)
 Si VLM_URL esta vacio, los modos billetes/describir avisan que no estan disponibles.
 """
 import base64
 import io
 import os
 import re
+import time
 
 import requests
 from PIL import Image
@@ -21,9 +22,10 @@ VLM_TIMEOUT = float(os.getenv("VLM_TIMEOUT", "180"))
 # Cuanto tiempo se queda el modelo cargado en memoria tras responder
 VLM_KEEP_ALIVE = os.getenv("VLM_KEEP_ALIVE", "30m")
 
-# Limite de palabras generadas (las respuestas para la persona son cortas)
+# Limite de tokens generados (las respuestas para la persona son cortas)
 VLM_MAX_TOKENS = int(os.getenv("VLM_MAX_TOKENS", "200"))
-VLM_MAX_SIDE = 1024
+VLM_MAX_SIDE = int(os.getenv("VLM_MAX_SIDE", "1024"))
+VLM_NUM_CTX = os.getenv("VLM_NUM_CTX", "").strip()
 
 PROMPTS = {
     "billetes": (
@@ -53,6 +55,42 @@ def available() -> bool:
     return bool(VLM_URL)
 
 
+def _chat(messages: list[dict], max_tokens: int) -> requests.Response:
+    options = {"num_predict": max_tokens}
+    if VLM_NUM_CTX:
+        options["num_ctx"] = int(VLM_NUM_CTX)
+
+    payload = {
+        "model": VLM_MODEL,
+        "stream": False,
+        "think": False,
+        "keep_alive": VLM_KEEP_ALIVE,
+        "options": options,
+        "messages": messages,
+    }
+    url = VLM_URL + "/api/chat"
+    started = time.monotonic()
+    try:
+        response = requests.post(url, json=payload, timeout=VLM_TIMEOUT)
+        # Algunas versiones rechazan el campo think.
+        if response.status_code == 400 and "think" in response.text.lower():
+            del payload["think"]
+            response = requests.post(url, json=payload, timeout=VLM_TIMEOUT)
+    except requests.Timeout as exc:
+        raise requests.Timeout(
+            f"Ollama ({VLM_MODEL}) agotó la espera de {VLM_TIMEOUT:g} s"
+        ) from exc
+
+    if not response.ok:
+        elapsed = time.monotonic() - started
+        raise requests.HTTPError(
+            f"Ollama ({VLM_MODEL}) devolvió HTTP {response.status_code} "
+            f"en {elapsed:.1f} s: {response.text[:1000]!r}",
+            response=response,
+        )
+    return response
+
+
 def ask(image: Image.Image, mode: str) -> str:
     """Devuelve la respuesta del modelo para el modo indicado."""
     image = image.convert("RGB")
@@ -60,32 +98,14 @@ def ask(image: Image.Image, mode: str) -> str:
     buffer = io.BytesIO()
     image.save(buffer, format="JPEG", quality=88)
 
-    payload = {
-        "model": VLM_MODEL,
-        "stream": False,
-        # Sin razonamiento interno: tarda menos y evita respuestas vacias
-        "think": False,
-        "keep_alive": VLM_KEEP_ALIVE,
-        "options": {"num_predict": VLM_MAX_TOKENS},
-        "messages": [{
+    response = _chat(
+        [{
             "role": "user",
             "content": PROMPTS[mode],
             "images": [base64.b64encode(buffer.getvalue()).decode()],
         }],
-    }
-
-    response = requests.post(
-        VLM_URL + "/api/chat", json=payload, timeout=VLM_TIMEOUT
+        VLM_MAX_TOKENS,
     )
-
-    # Versiones de Ollama o modelos que no aceptan "think": reintentar sin el
-    if response.status_code == 400 and "think" in response.text.lower():
-        payload.pop("think")
-        response = requests.post(
-            VLM_URL + "/api/chat", json=payload, timeout=VLM_TIMEOUT
-        )
-
-    response.raise_for_status()
     text = clean_answer(response.json()["message"]["content"])
     if not text:
         raise ValueError("Respuesta vacia del modelo")
@@ -100,18 +120,8 @@ def warmup() -> bool:
         return False
 
     try:
-        response = requests.post(
-            VLM_URL + "/api/chat",
-            json={
-                "model": VLM_MODEL,
-                "stream": False,
-                "keep_alive": VLM_KEEP_ALIVE,
-                "options": {"num_predict": 1},
-                "messages": [{"role": "user", "content": "Hola"}],
-            },
-            timeout=VLM_TIMEOUT,
-        )
-        return response.ok
+        _chat([{"role": "user", "content": "Hola"}], 1)
+        return True
 
     except requests.RequestException:
         return False
