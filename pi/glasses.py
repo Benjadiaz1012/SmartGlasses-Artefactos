@@ -10,6 +10,7 @@ import binascii
 import io
 import threading
 import wave
+import difflib
 
 from pathlib import Path
 
@@ -235,6 +236,57 @@ def ask_server(image_path: Path, mode: str):
 # PROCESAMIENTO PRINCIPAL
 # ==============================
 
+_last_text = ""
+
+
+def is_repeat(text: str, threshold: float = 0.85) -> bool:
+    """True si el texto es casi igual al ultimo leido (modo automatico)."""
+
+    if not _last_text or not text:
+        return False
+
+    return difflib.SequenceMatcher(
+        None, _last_text, text
+    ).ratio() >= threshold
+
+
+def fetch_config():
+    """Pregunta al servidor la configuracion (modo, auto, volumen)."""
+
+    response = requests.get(
+        SERVER_URL + "/config",
+        headers={"X-Token": API_TOKEN},
+        timeout=5
+    )
+
+    response.raise_for_status()
+
+    return response.json()
+
+
+def push_config(changes: dict):
+    """Informa al servidor de un cambio hecho con el boton."""
+
+    requests.post(
+        SERVER_URL + "/config",
+        json=changes,
+        headers={"X-Token": API_TOKEN},
+        timeout=5
+    ).raise_for_status()
+
+
+def set_volume(percent: int):
+
+    subprocess.run(
+        [
+            "pactl", "set-sink-volume",
+            "@DEFAULT_SINK@", f"{int(percent)}%"
+        ],
+        check=True,
+        timeout=10
+    )
+
+
 def _cue():
 
     try:
@@ -243,8 +295,15 @@ def _cue():
         pass
 
 
-def process_once(mode="leer", ignore_blur=False):
-    """Devuelve los bytes del audio reproducido (o None si fallo)."""
+def process_once(mode="leer", ignore_blur=False, auto=False):
+    """Devuelve los bytes del audio reproducido (o None si no se reprodujo).
+
+    En modo automatico (auto=True) todo es silencioso salvo la lectura:
+    no avisa de borrosidad, errores ni falta de texto, y no repite
+    un texto igual al anterior.
+    """
+
+    global _last_text
 
     start = time.monotonic()
 
@@ -264,6 +323,9 @@ def process_once(mode="leer", ignore_blur=False):
 
             print("[AVISO] Imagen posiblemente borrosa.")
 
+            if auto:
+                return None
+
             speak_local(
                 "La imagen está borrosa. "
                 "Intenta apuntar nuevamente."
@@ -272,7 +334,7 @@ def process_once(mode="leer", ignore_blur=False):
             return None
 
         # 3. Avisar y enviar al servidor
-        if PROCESSING_CUE:
+        if PROCESSING_CUE and not auto:
 
             threading.Thread(
                 target=_cue,
@@ -287,6 +349,9 @@ def process_once(mode="leer", ignore_blur=False):
 
             print(f"[ERROR] Servidor: {error}")
 
+            if auto:
+                return None
+
             speak_local(
                 "No pude obtener una respuesta del servidor."
             )
@@ -297,8 +362,24 @@ def process_once(mode="leer", ignore_blur=False):
         print("\n--- RESULTADO ---")
         print(f"Modo: {result['mode']}")
         print(f"Texto: {result['text']}")
-        print(f"Confianza: {result['conf'] * 100:.2f}%")
+
+        if result["mode"] == "leer":
+            print(f"Confianza: {result['conf'] * 100:.2f}%")
+
         print(f"Estado: {result['hint']}")
+
+        if auto:
+
+            # En automatico solo se lee texto bueno y nuevo
+            if (
+                result["hint"] != "ok"
+                or is_repeat(result["text"])
+            ):
+                print("[AUTO] Sin texto nuevo que leer.")
+                return None
+
+        if result["hint"] == "ok" and result["text"]:
+            _last_text = result["text"]
 
         # 5. Decodificar audio
         audio = base64.b64decode(
@@ -366,16 +447,25 @@ def main():
 
         if args.run:
 
-            from controls import Controller, run
+            from controls import Controller, RemoteSync, run
+
+            controller = Controller(
+                process=lambda mode, auto=False: process_once(
+                    mode,
+                    args.ignore_blur,
+                    auto
+                ),
+                speak=speak_local,
+                play=play_audio
+            )
 
             run(
-                Controller(
-                    process=lambda mode: process_once(
-                        mode,
-                        args.ignore_blur
-                    ),
-                    speak=speak_local,
-                    play=play_audio
+                controller,
+                RemoteSync(
+                    controller,
+                    fetch=fetch_config,
+                    push=push_config,
+                    set_volume=set_volume
                 )
             )
 

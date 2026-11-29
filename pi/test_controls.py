@@ -82,4 +82,71 @@ def fake_run(cmd, **kw):
 glasses.subprocess.run = fake_run
 glasses.capture(glasses.Path("/tmp/x.jpg"))
 assert len(seen) == 2 and "--autofocus-mode" not in seen[1]
+
+# 10) tres pulsaciones rapidas -> activa/desactiva lectura automatica y avisa al servidor
+changes = []
+ctrl.on_change = changes.append
+press(BTN_READ_PIN, 0.06, settle=0.05)
+press(BTN_READ_PIN, 0.06, settle=0.05)
+press(BTN_READ_PIN, 0.06)
+time.sleep(0.6)
+assert ctrl.auto is True and changes == [{"auto": True}], (ctrl.auto, changes)
+assert calls["speak"][-1] == "Lectura automática activada", calls["speak"][-3:]
+
+# 11) lectura automatica: llama con auto=True, sin LED ni mensajes de error
+seen_auto = []
+def proc_auto(mode, auto=False):
+    seen_auto.append(auto)
+    if len(seen_auto) == 2:
+        raise RuntimeError("fallo")
+    return b"A"
+ca = Controller(proc_auto, calls["speak"].append, calls["play"].append)
+n_speak = len(calls["speak"])
+ca.on_read(auto=True); ca.on_read(auto=True)
+assert seen_auto == [True, True] and len(calls["speak"]) == n_speak  # el error es silencioso
+assert ca.last_audio == b"A"
+
+# 12) sincronizacion con el panel
+from controls import RemoteSync
+cfgs = [{"mode": "describir", "auto": True, "volume": 40, "capture_now": True}]
+vols, spoken, reads = [], [], []
+cs = Controller(lambda mode, auto=False: reads.append(mode) or b"x", spoken.append, lambda a: None)
+rs = RemoteSync(cs, fetch=lambda: cfgs[0], push=lambda c: None, set_volume=vols.append)
+rs.step(); time.sleep(0.3)
+assert cs.mode == "describir" and cs.auto is True and vols == [40] and reads == ["describir"], (cs.mode, cs.auto, vols, reads)
+assert "Modo describir" in spoken and "Lectura automática activada" in spoken
+rs.step(); time.sleep(0.2)
+assert vols == [40]                      # no repite el mismo volumen
+cfgs[0] = {"mode": "describir", "auto": False, "volume": 40}
+rs.step(); assert cs.auto is False
+def caido(): raise OSError("sin red")
+RemoteSync(cs, fetch=caido, push=lambda c: None, set_volume=vols.append).step()   # no revienta
+
+# 13) process_once en automatico: silencioso y sin repetir
+import base64 as b64
+spoken_local, played = [], []
+glasses.capture = lambda p: None
+glasses.calculate_sharpness = lambda p: 100.0
+glasses.speak_local = spoken_local.append
+glasses.play_audio = played.append
+audio_b64 = b64.b64encode(wav(0.2)).decode()
+resp = {"mode": "leer", "text": "Tome una tableta cada ocho horas", "conf": 0.9, "hint": "ok", "audio": audio_b64}
+glasses.ask_server = lambda p, m: dict(resp)
+glasses._last_text = ""
+assert glasses.process_once("leer", auto=True) is not None and len(played) == 1
+assert glasses.process_once("leer", auto=True) is None and len(played) == 1   # mismo texto
+resp["text"] = "Tome una tableta cada ocho horas."                              # casi igual
+assert glasses.process_once("leer", auto=True) is None
+resp["text"] = "Horario de atencion de lunes a viernes"
+assert glasses.process_once("leer", auto=True) is not None and len(played) == 2  # texto nuevo
+resp["hint"] = "no_text"; resp["text"] = ""
+assert glasses.process_once("leer", auto=True) is None and len(played) == 2
+import requests
+def caido_srv(p, m): raise requests.ConnectionError("x")
+glasses.ask_server = caido_srv
+assert glasses.process_once("leer", auto=True) is None and spoken_local == []   # silencioso
+glasses.calculate_sharpness = lambda p: 1.0
+assert glasses.process_once("leer", auto=True) is None and spoken_local == []   # borroso: silencioso
+assert glasses.process_once("leer", auto=False) is None and spoken_local        # manual si avisa
+
 print("TODAS LAS PRUEBAS OK")

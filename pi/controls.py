@@ -3,15 +3,18 @@
 Un solo boton (GPIO17):
   1 pulsacion          -> leer con el modo actual
   2 pulsaciones rapidas -> repetir el ultimo audio
+  3 pulsaciones rapidas -> activar/desactivar lectura automatica
   mantener 1.2 s        -> cambiar de modo
 LED (GPIO22): parpadea mientras se procesa.
 """
 
 import threading
+import time
 
 BTN_READ_PIN = 17
 LED_PIN = 22
 HOLD_SECONDS = 1.2
+AUTO_INTERVAL = 3.0  # segundos entre lecturas automaticas
 CLICK_WINDOW = 0.35  # tiempo para detectar la segunda pulsacion
 
 MODE_NAMES = {
@@ -32,6 +35,8 @@ class Controller:
         self.index = 0
         self.last_audio = None
         self.led = None
+        self.auto = False
+        self.on_change = None  # callback(dict) para avisar al servidor
         self._lock = threading.Lock()
 
     @property
@@ -46,22 +51,59 @@ class Controller:
         else:
             self.led.off()
 
-    def on_read(self):
+    def _notify(self, changes):
+        if self.on_change:
+            try:
+                self.on_change(changes)
+            except Exception as error:  # noqa: BLE001
+                print(f"[AVISO] No se pudo avisar al servidor: {error}")
+
+    def on_read(self, auto=False):
         if not self._lock.acquire(blocking=False):
             return  # ya hay una lectura en curso
         try:
-            self._busy_led(True)
-            audio = self.process(self.mode)
+            if not auto:
+                self._busy_led(True)
+            audio = (
+                self.process(self.mode, auto=True)
+                if auto
+                else self.process(self.mode)
+            )
             if audio:
                 self.last_audio = audio
         except Exception as error:  # noqa: BLE001 - nunca tumbar el servicio
             print(f"[ERROR] {error}")
-            try:
-                self.speak("Ocurrió un error. Intenta de nuevo.")
-            except Exception:  # noqa: BLE001
-                pass
+            if not auto:
+                try:
+                    self.speak("Ocurrió un error. Intenta de nuevo.")
+                except Exception:  # noqa: BLE001
+                    pass
         finally:
-            self._busy_led(False)
+            if not auto:
+                self._busy_led(False)
+            self._lock.release()
+
+    def set_auto(self, enabled, announce=True):
+        enabled = bool(enabled)
+        if enabled == self.auto:
+            return
+        self.auto = enabled
+        if announce:
+            self.speak(
+                "Lectura automática activada"
+                if enabled
+                else "Lectura automática desactivada"
+            )
+
+    def on_toggle_auto(self):
+        if not self._lock.acquire(blocking=False):
+            return
+        try:
+            self.set_auto(not self.auto)
+            self._notify({"auto": self.auto})
+        except Exception as error:  # noqa: BLE001
+            print(f"[ERROR] {error}")
+        finally:
             self._lock.release()
 
     def on_repeat(self):
@@ -83,6 +125,7 @@ class Controller:
         try:
             self.index = (self.index + 1) % len(self.modes)
             self.speak(f"Modo {MODE_NAMES.get(self.mode, self.mode)}")
+            self._notify({"mode": self.mode})
         except Exception as error:  # noqa: BLE001
             print(f"[ERROR] {error}")
         finally:
@@ -108,6 +151,8 @@ def attach_hardware(controller, hold_seconds=HOLD_SECONDS, click_window=CLICK_WI
             controller.on_read()
         elif clicks == 2:
             controller.on_repeat()
+        elif clicks >= 3:
+            controller.on_toggle_auto()
 
     def held():
         with guard:
@@ -136,11 +181,72 @@ def attach_hardware(controller, hold_seconds=HOLD_SECONDS, click_window=CLICK_WI
     return button, controller.led
 
 
-def run(controller):
+class RemoteSync:
+    """Consulta el servidor cada pocos segundos y aplica lo que pida el panel."""
+
+    def __init__(self, controller, fetch, push, set_volume, interval=3.0):
+        self.controller = controller
+        self.fetch = fetch
+        self.push = push
+        self.set_volume = set_volume
+        self.interval = interval
+        self.volume = None
+        self._warned = False
+        controller.on_change = push
+
+    def step(self):
+        try:
+            cfg = self.fetch()
+        except Exception as error:  # noqa: BLE001 - la red puede caerse
+            if not self._warned:
+                print(f"[AVISO] Sin conexion con el servidor: {error}")
+                self._warned = True
+            return
+        self._warned = False
+        ctl = self.controller
+
+        mode = cfg.get("mode")
+        if mode in ctl.modes and mode != ctl.mode:
+            ctl.index = ctl.modes.index(mode)
+            ctl.speak(f"Modo {MODE_NAMES.get(mode, mode)}")
+
+        ctl.set_auto(cfg.get("auto", False))
+
+        volume = cfg.get("volume")
+        if volume is not None and volume != self.volume:
+            self.volume = volume
+            try:
+                self.set_volume(volume)
+            except Exception as error:  # noqa: BLE001
+                print(f"[AVISO] No se pudo ajustar el volumen: {error}")
+
+        if cfg.get("capture_now"):
+            threading.Thread(target=ctl.on_read, daemon=True).start()
+
+    def loop(self):
+        while True:
+            self.step()
+            time.sleep(self.interval)
+
+
+def auto_loop(controller, interval):
+    """Lee automaticamente cada 'interval' segundos si esta activado."""
+    while True:
+        time.sleep(interval)
+        if controller.auto and controller.mode == "leer":
+            controller.on_read(auto=True)
+
+
+def run(controller, remote=None, auto_interval=AUTO_INTERVAL):
     """Bucle principal para el servicio de systemd."""
     from signal import pause
 
     attach_hardware(controller)
+    if remote:
+        threading.Thread(target=remote.loop, daemon=True).start()
+    threading.Thread(
+        target=auto_loop, args=(controller, auto_interval), daemon=True
+    ).start()
     controller.speak("Lentes listos")
-    print("[LISTO] 1 pulsacion: leer. 2: repetir. Mantener: cambiar de modo.")
+    print("[LISTO] 1 pulsacion: leer. 2: repetir. 3: automatico. Mantener: modo.")
     pause()
