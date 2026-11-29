@@ -260,3 +260,4 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 tools/bank_sintetico/
+server/fotos_recibidas/

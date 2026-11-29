@@ -59,16 +59,18 @@ def enough_text(text: str, conf: float) -> bool:
 
     tokens = text.replace(".", " ").split()
 
-    words = [t for t in tokens if _is_word(t) or t.isdigit()]
+    real = [t for t in tokens if _is_word(t)]
+    numbers = [t for t in tokens if t.isdigit()]
 
-    if len(words) >= 2:
+    if len(real) >= 2:
         return True
 
-    return (
-        len(words) == 1
-        and len(words[0]) >= 4
-        and conf >= 0.85
-    )
+    # Un letrero de una sola palabra larga, leido con mucha seguridad
+    if len(real) == 1 and len(real[0]) >= 4 and conf >= 0.85:
+        return True
+
+    # Un precio o numero suelto: pocas piezas y muy seguro
+    return not real and bool(numbers) and len(tokens) <= 3 and conf >= 0.9
 
 
 def clean_for_speech(text: str) -> str:

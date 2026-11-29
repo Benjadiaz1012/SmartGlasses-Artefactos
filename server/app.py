@@ -12,8 +12,11 @@ from PIL import Image, UnidentifiedImageError
 from io import BytesIO
 
 import pytesseract
+import json
 import logging
 import os
+import time
+from pathlib import Path
 
 from ocr import extract_text
 import smart_ocr
@@ -41,6 +44,48 @@ logger = logging.getLogger("uvicorn.error")
 
 # "smart" (preparacion de imagen y varias lecturas) o "simple" (una lectura)
 OCR_PIPELINE = os.getenv("OCR_PIPELINE", "smart").strip().lower()
+
+# Carpeta donde se guarda cada foto recibida (y su resultado) para poder
+# revisarla y armar el banco de pruebas. Vacio = no guardar.
+SAVE_PHOTOS_DIR = os.getenv("SAVE_PHOTOS_DIR", "fotos_recibidas").strip()
+
+
+def _save_photo(contents: bytes, stamp: str):
+    """Guarda la foto original recibida. Devuelve su ruta o None."""
+
+    if not SAVE_PHOTOS_DIR:
+        return None
+
+    try:
+        folder = Path(SAVE_PHOTOS_DIR).expanduser()
+
+        if not folder.is_absolute():
+            folder = Path(__file__).resolve().parent / folder
+
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"foto_{stamp}.jpg"
+        path.write_bytes(contents)
+
+        return path
+
+    except OSError:
+        logger.exception("No se pudo guardar la foto recibida")
+        return None
+
+
+def _save_result(photo, payload: dict):
+    """Guarda junto a la foto lo que se leyo y por que (para ajustar)."""
+
+    if photo is None:
+        return
+
+    try:
+        photo.with_suffix(".json").write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2),
+            encoding="utf-8"
+        )
+    except (OSError, TypeError):
+        logger.exception("No se pudo guardar el resultado")
 
 app.include_router(panel_router)
 
@@ -112,6 +157,8 @@ def process_image(
             status_code=400,
             detail="El archivo enviado no es una imagen valida"
         )
+
+    photo = _save_photo(contents, time.strftime("%Y%m%d_%H%M%S"))
 
     # 3. Validar modo
     if mode not in ("leer", "billetes", "describir"):
@@ -221,6 +268,15 @@ def process_image(
                 "No pude analizar la imagen. "
                 "Intenta de nuevo."
             )
+
+    _save_result(photo, {
+        "mode": mode,
+        "hint": hint,
+        "text": text,
+        "spoken": speech,
+        "conf": conf,
+        "info": info,
+    })
 
     state.record(mode, text, conf, hint, _thumbnail(image))
 

@@ -87,6 +87,12 @@ assert speech.clean_for_speech("SEs E Tome una tableta cada ocho horas ~ | despu
 assert speech.clean_for_speech("Hola mundo") == "Hola mundo."
 assert speech.clean_for_speech("| ~ _ — .") == ""
 
+# 4b) basura con numeros sueltos no cuenta como texto
+assert not speech.enough_text("7 4 a7 aes Yo e ES 2 y Ne", 0.63)
+assert speech.enough_text("Mantengase fuera del alcance", 0.5)
+assert speech.enough_text("SALIDA", 0.9) and not speech.enough_text("SALIDA", 0.5)
+assert speech.enough_text("12 50", 0.95)
+
 # 5) avisos segun la causa
 g = speech.guidance
 assert "poca luz" in g({"brightness": 20, "sharpness_center": 500, "text_height": 50}, False)
@@ -111,5 +117,17 @@ assert j["hint"] == "no_text" and "poca luz" in spoken["last"], (j["hint"], spok
 
 j = post(scene(text=False, blur=7))
 assert j["hint"] == "no_text" and "borrosa" in spoken["last"], (j["hint"], spoken)
+
+# 7) cada foto recibida se guarda junto con su resultado
+import tempfile, json as _json, app as _app
+from pathlib import Path as _P
+with tempfile.TemporaryDirectory() as d:
+    _app.SAVE_PHOTOS_DIR = d
+    post(scene())
+    fotos = sorted(_P(d).glob("foto_*.jpg"))
+    assert len(fotos) == 1, fotos
+    meta = _json.loads(fotos[0].with_suffix(".json").read_text(encoding="utf-8"))
+    assert meta["hint"] in ("ok", "low_conf") and "tableta" in meta["text"].lower(), meta
+    assert fotos[0].stat().st_size > 1000
 
 print("LECTURA INTELIGENTE Y AVISOS: TODAS LAS PRUEBAS OK")
