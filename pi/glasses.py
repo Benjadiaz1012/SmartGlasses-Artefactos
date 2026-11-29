@@ -11,6 +11,7 @@ import io
 import threading
 import wave
 import difflib
+import shutil
 
 from pathlib import Path
 
@@ -51,6 +52,9 @@ CAPTURE_ROTATION = os.getenv("CAPTURE_ROTATION", "0")
 # (1 / distancia en metros): 25 cm = 4.0, 30 cm = 3.3, 20 cm = 5.0
 FOCUS_MODE = os.getenv("FOCUS_MODE", "auto")
 LENS_POSITION = os.getenv("LENS_POSITION", "4.0")
+
+# Si se define, cada foto original se guarda aqui (para el banco de pruebas)
+PHOTO_DIR = os.getenv("PHOTO_DIR", "").strip()
 
 CAPTURE_WIDTH = os.getenv("CAPTURE_WIDTH", "2304")
 CAPTURE_HEIGHT = os.getenv("CAPTURE_HEIGHT", "1296")
@@ -350,6 +354,17 @@ def process_once(mode="leer", ignore_blur=False, auto=False):
 
         # 1. Capturar fotografia
         capture(image_path)
+
+        # Guardar la foto original si se pidio (incluso si sale borrosa)
+        if PHOTO_DIR:
+
+            folder_out = Path(PHOTO_DIR).expanduser()
+            folder_out.mkdir(parents=True, exist_ok=True)
+
+            shutil.copy(
+                image_path,
+                folder_out / time.strftime("foto_%Y%m%d_%H%M%S.jpg")
+            )
 
         # 2. Evaluar nitidez
         sharpness = calculate_sharpness(image_path)

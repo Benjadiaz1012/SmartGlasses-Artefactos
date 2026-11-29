@@ -76,4 +76,8 @@ assert Image.open(io.BytesIO(img.content)).size == (300, 200)
 big = io.BytesIO(); Image.new("RGB", (3000, 2000), "gray").save(big, "JPEG")
 c.post("/process", headers=H, files={"file": ("b.jpg", big.getvalue(), "image/jpeg")}, data={"mode": "leer"})
 assert max(Image.open(io.BytesIO(c.get("/last-image", headers=H).content)).size) <= 1024
+# 10) limpieza de razonamiento interno del modelo
+assert vlm.clean_answer("<|channel>thought\nrazonando<channel|>Un billete de cinco.") == "Un billete de cinco."
+assert vlm.clean_answer("<think>x</think> Hola") == "Hola"
+assert vlm.clean_answer("  Solo respuesta  ") == "Solo respuesta"
 print("SERVIDOR: TODAS LAS PRUEBAS OK")

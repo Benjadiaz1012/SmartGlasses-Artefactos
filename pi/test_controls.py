@@ -172,4 +172,16 @@ r = _I.open("/tmp/rot.jpg"); assert r.size == (100, 200), r.size
 px = r.getpixel((85, 15)); assert px[0] > 200 and px[1] < 80, px   # esquina roja: arriba-izq pasa a arriba-der
 glasses.rotate_file(glasses.Path("/tmp/rot.jpg"), 270)
 assert _I.open("/tmp/rot.jpg").size == (200, 100)
+# 16) PHOTO_DIR guarda la foto original, incluso si sale borrosa
+import tempfile
+d = tempfile.mkdtemp()
+def fake_capture(p):
+    p.write_bytes(b"JPEGDATA")
+glasses.capture = fake_capture
+glasses.calculate_sharpness = lambda p: 1.0   # borrosa
+glasses.PHOTO_DIR = d
+glasses.process_once("leer")
+saved = list(glasses.Path(d).glob("foto_*.jpg"))
+assert len(saved) == 1 and saved[0].read_bytes() == b"JPEGDATA", saved
+glasses.PHOTO_DIR = ""
 print("TODAS LAS PRUEBAS OK")

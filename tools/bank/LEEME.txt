@@ -1,0 +1,1 @@
+# Coloca aqui pares: foto01.jpg + foto01.txt (texto exacto que aparece en la foto)

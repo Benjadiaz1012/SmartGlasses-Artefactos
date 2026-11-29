@@ -9,6 +9,7 @@ Si VLM_URL esta vacio, los modos billetes/describir avisan que no estan disponib
 import base64
 import io
 import os
+import re
 
 import requests
 from PIL import Image
@@ -31,6 +32,15 @@ PROMPTS = {
         "grande, mencionalo."
     ),
 }
+
+
+def clean_answer(text: str) -> str:
+    """Quita bloques de razonamiento interno si el modelo los incluye."""
+
+    text = re.sub(r"<\|channel>thought.*?<channel\|>", "", text, flags=re.S)
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+
+    return text.strip()
 
 
 def available() -> bool:
@@ -58,7 +68,7 @@ def ask(image: Image.Image, mode: str) -> str:
         timeout=VLM_TIMEOUT,
     )
     response.raise_for_status()
-    text = response.json()["message"]["content"].strip()
+    text = clean_answer(response.json()["message"]["content"])
     if not text:
         raise ValueError("Respuesta vacia del modelo")
     return text
