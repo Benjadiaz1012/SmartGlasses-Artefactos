@@ -13,8 +13,11 @@ from io import BytesIO
 
 import pytesseract
 import logging
+import os
 
 from ocr import extract_text
+import smart_ocr
+from speech import clean_for_speech, enough_text, guidance
 from tts import generate_audio, audio_to_base64
 from auth import verify_token
 from panel import router as panel_router
@@ -35,6 +38,9 @@ app = FastAPI(
 )
 
 logger = logging.getLogger("uvicorn.error")
+
+# "smart" (preparacion de imagen y varias lecturas) o "simple" (una lectura)
+OCR_PIPELINE = os.getenv("OCR_PIPELINE", "smart").strip().lower()
 
 app.include_router(panel_router)
 
@@ -115,10 +121,27 @@ def process_image(
         )
 
     # 4. Procesar imagen
+    info = {}
+
     if mode == "leer":
 
         try:
-            result = extract_text(image)
+
+            if OCR_PIPELINE == "simple":
+                result = extract_text(image)
+
+            else:
+                result = smart_ocr.read(image)
+
+                info = {
+                    "variant": result["variant"],
+                    "score": result["score"],
+                    "tried": result["tried"],
+                    "seconds": result["seconds"],
+                    "analysis": result["analysis"],
+                }
+
+                logger.info("OCR inteligente: %s", info)
 
         except pytesseract.TesseractNotFoundError:
             raise HTTPException(
@@ -137,26 +160,33 @@ def process_image(
         conf = result["conf"]
         words = result["words"]
 
-        if not text:
+        analysis = info.get("analysis") or {
+            "brightness": 255,
+            "sharpness_center": 1e9,
+            "text_height": None,
+        }
+
+        spoken = clean_for_speech(text)
+
+        if not enough_text(spoken, conf):
+            spoken = ""
+            text = ""
+            words = 0
+
+        if not spoken:
 
             hint = "no_text"
-            speech = (
-                "No encontré texto en la imagen. "
-                "Intenta apuntar nuevamente."
-            )
+            speech = guidance(analysis, has_text=False)
 
         elif conf < MIN_CONF:
 
             hint = "low_conf"
-            speech = (
-                "La lectura puede ser incorrecta. "
-                + text
-            )
+            speech = guidance(analysis, has_text=True) + " " + spoken
 
         else:
 
             hint = "ok"
-            speech = text
+            speech = spoken
 
     elif not vlm.available():
 
@@ -222,5 +252,6 @@ def process_image(
         "words": words,
         "hint": hint,
         "audio": audio_base64,
-        "audio_format": "wav"
+        "audio_format": "wav",
+        "info": info
     }
