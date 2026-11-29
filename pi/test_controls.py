@@ -163,6 +163,16 @@ assert "--autofocus-on-capture" not in cmd
 glasses.CAPTURE_ROTATION = "0"; glasses.FOCUS_MODE = "auto"; seen2.clear()
 glasses.capture(glasses.Path("/tmp/y.jpg"))
 assert "--rotation" not in seen2[0] and "--autofocus-on-capture" in seen2[0]
+# 14b) exposicion fija opcional contra el desenfoque por movimiento
+seen2.clear()
+glasses.SHUTTER_US = "8000"; glasses.GAIN = "8"; glasses.CAPTURE_TIMEOUT_MS = "1000"
+glasses.capture(glasses.Path("/tmp/y.jpg"))
+cmd = seen2[0]
+assert cmd[cmd.index("--shutter") + 1] == "8000" and cmd[cmd.index("--gain") + 1] == "8"
+assert cmd[cmd.index("-t") + 1] == "1000"
+glasses.SHUTTER_US = ""; glasses.GAIN = ""; glasses.CAPTURE_TIMEOUT_MS = "2500"; seen2.clear()
+glasses.capture(glasses.Path("/tmp/y.jpg"))
+assert "--shutter" not in seen2[0] and "--gain" not in seen2[0]
 # 15) giro de 90 grados horario con Pillow
 from PIL import Image as _I
 im = _I.new("RGB", (200, 100), "white"); im.paste((255, 0, 0), (0, 0, 30, 30))

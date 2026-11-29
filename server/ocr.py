@@ -88,15 +88,33 @@ def group_lines(detections):
     return ordered
 
 
-def _extract_easyocr(image: Image.Image, min_word_conf: float) -> dict:
+def _extract_easyocr(
+    image: Image.Image,
+    min_word_conf: float,
+    enhance: bool = False,
+    options: dict | None = None
+) -> dict:
+    """enhance: contraste local (CLAHE) antes de leer.
+    options: parametros del detector de EasyOCR (text_threshold, low_text)."""
 
     rgb = image.convert("RGB")
     rgb.thumbnail((EASYOCR_MAX_SIDE, EASYOCR_MAX_SIDE))
 
+    array = np.asarray(rgb)
+
+    if enhance:
+        import cv2
+
+        lab = cv2.cvtColor(array, cv2.COLOR_RGB2LAB)
+        lab[:, :, 0] = cv2.createCLAHE(
+            clipLimit=2.0, tileGridSize=(8, 8)
+        ).apply(lab[:, :, 0])
+        array = cv2.cvtColor(lab, cv2.COLOR_LAB2RGB)
+
     reader = _get_easy_reader()
 
     with _easy_lock:
-        detections = reader.readtext(np.asarray(rgb))
+        detections = reader.readtext(array, **(options or {}))
 
     kept = [
         item
@@ -122,7 +140,9 @@ def extract_text(
     image: Image.Image,
     psm: str | None = None,
     min_word_conf: float | None = None,
-    engine: str | None = None
+    engine: str | None = None,
+    easy_enhance: bool = False,
+    easy_options: dict | None = None
 ) -> dict:
     """Reconoce texto. psm, min_word_conf y engine se pueden forzar
     (evaluacion)."""
@@ -137,7 +157,9 @@ def extract_text(
     )
 
     if engine == "easyocr":
-        return _extract_easyocr(image, max(0, min_word_conf))
+        return _extract_easyocr(
+            image, max(0, min_word_conf), easy_enhance, easy_options
+        )
 
     # Convertir la imagen a escala de grises
     image = ImageOps.grayscale(image)

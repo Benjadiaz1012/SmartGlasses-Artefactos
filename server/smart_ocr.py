@@ -60,6 +60,26 @@ def score(result: dict) -> float:
     return plausible_words(result["text"]) * result["conf"] * quality(result)
 
 
+# Motor principal: con fotos reales de la camara EasyOCR lee mucho mas que
+# Tesseract. Si no esta instalado se usa solo Tesseract.
+SMART_PRIMARY = os.getenv("SMART_PRIMARY", "easyocr").strip().lower()
+
+# Confianza minima (0-100) por palabra de EasyOCR; descarta el texto de fondo
+EASY_MIN_WORD_CONF = float(os.getenv("EASY_MIN_WORD_CONF", "30"))
+
+
+def easyocr_available() -> bool:
+
+    if SMART_PRIMARY != "easyocr":
+        return False
+
+    try:
+        import easyocr  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
 def _run(image: Image.Image, psm: str, engine=None) -> dict:
 
     return ocr.extract_text(
@@ -67,6 +87,19 @@ def _run(image: Image.Image, psm: str, engine=None) -> dict:
         psm=psm,
         min_word_conf=SMART_MIN_WORD_CONF,
         engine=engine
+    )
+
+
+def _run_easy(image: Image.Image, enhanced: bool) -> dict:
+
+    return ocr.extract_text(
+        image,
+        engine="easyocr",
+        min_word_conf=EASY_MIN_WORD_CONF,
+        easy_enhance=enhanced,
+        easy_options=(
+            {"text_threshold": 0.5, "low_text": 0.3} if enhanced else None
+        )
     )
 
 
@@ -95,6 +128,19 @@ def read(image: Image.Image) -> dict:
 
         # Solo cuenta como "suficiente" si ademas casi todo es texto real
         return value if quality(result) >= 0.75 else 0.0
+
+    if easyocr_available():
+
+        for name, enhanced in (("easy", False), ("easy_contraste", True)):
+
+            try:
+                value = consider(name, _run_easy(image, enhanced))
+            except Exception:
+                tried.append((f"{name}_error", 0))
+                continue
+
+            if value >= GOOD_SCORE:
+                return _finish(best, best_variant, analysis, tried, start)
 
     crop = preprocess.crop_variant(image)
 

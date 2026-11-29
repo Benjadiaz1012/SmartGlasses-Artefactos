@@ -56,6 +56,15 @@ LENS_POSITION = os.getenv("LENS_POSITION", "4.0")
 # Si se define, cada foto original se guarda aqui (para el banco de pruebas)
 PHOTO_DIR = os.getenv("PHOTO_DIR", "").strip()
 
+# Exposicion fija contra el desenfoque por movimiento: SHUTTER_US es el
+# tiempo de exposicion en microsegundos (8000 = 1/125 s) y GAIN la ganancia
+# que compensa la luz. Vacio = exposicion automatica (por defecto).
+SHUTTER_US = os.getenv("SHUTTER_US", "").strip()
+GAIN = os.getenv("GAIN", "").strip()
+
+# Tiempo (ms) que la camara espera antes de disparar
+CAPTURE_TIMEOUT_MS = os.getenv("CAPTURE_TIMEOUT_MS", "2500")
+
 CAPTURE_WIDTH = os.getenv("CAPTURE_WIDTH", "2304")
 CAPTURE_HEIGHT = os.getenv("CAPTURE_HEIGHT", "1296")
 
@@ -166,7 +175,7 @@ def capture(image_path: Path):
     base = [
         "rpicam-still",
         "-n",
-        "-t", "2500",
+        "-t", CAPTURE_TIMEOUT_MS,
         "--width", CAPTURE_WIDTH,
         "--height", CAPTURE_HEIGHT,
         "-o", str(image_path)
@@ -174,6 +183,12 @@ def capture(image_path: Path):
 
     if CAPTURE_ROTATION == "180":
         base += ["--rotation", "180"]
+
+    if SHUTTER_US:
+        base += ["--shutter", SHUTTER_US]
+
+        if GAIN:
+            base += ["--gain", GAIN]
 
     if FOCUS_MODE == "manual":
 

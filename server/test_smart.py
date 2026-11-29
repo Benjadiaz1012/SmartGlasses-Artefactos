@@ -6,6 +6,7 @@ linea base, no sustituyen a fotos reales de la camara.
 import base64, io, os, random, sys, types, wave
 
 os.environ["API_TOKEN"] = "token-de-prueba"
+os.environ["SMART_PRIMARY"] = "tesseract"   # pruebas rapidas: EasyOCR se prueba aparte
 
 def _wav():
     b = io.BytesIO()
@@ -117,6 +118,14 @@ assert j["hint"] == "no_text" and "poca luz" in spoken["last"], (j["hint"], spok
 
 j = post(scene(text=False, blur=7))
 assert j["hint"] == "no_text" and "borrosa" in spoken["last"], (j["hint"], spoken)
+
+# 6b) con EasyOCR como motor principal: lee el texto de la hoja
+smart_ocr.SMART_PRIMARY = "easyocr"
+if smart_ocr.easyocr_available():
+    r = smart_ocr.read(scene(size=48))
+    assert r["variant"].startswith("easy") and r["text"], r
+    assert sum(k in r["text"].lower() for k in ["tome", "tableta", "horas", "alimentos"]) >= 2, r["text"]
+smart_ocr.SMART_PRIMARY = "tesseract"
 
 # 7) cada foto recibida se guarda junto con su resultado
 import tempfile, json as _json, app as _app
