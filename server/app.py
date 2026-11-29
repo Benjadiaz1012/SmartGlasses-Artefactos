@@ -30,6 +30,7 @@ from auth import verify_token
 from panel import router as panel_router
 from state import state
 import vlm
+import work_ocr
 
 from config import (
     MIN_CONF,
@@ -204,6 +205,18 @@ def process_image(
                 }
 
                 logger.info("OCR inteligente: %s", info)
+
+                # Segunda opinion del laboratorio solo si la lectura local es debil
+                if work_ocr.enabled() and result["score"] < smart_ocr.GOOD_SCORE:
+                    remote = work_ocr.read(image)
+
+                    if remote and (
+                        smart_ocr.plausible_words(remote)
+                        > smart_ocr.plausible_words(result["text"])
+                    ):
+                        result = dict(result, text=remote, conf=0.85,
+                                      words=len(remote.split()))
+                        info["variant"] = "laboratorio"
 
         except pytesseract.TesseractNotFoundError:
             raise HTTPException(
