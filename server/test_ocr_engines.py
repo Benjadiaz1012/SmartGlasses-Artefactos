@@ -49,6 +49,10 @@ dets = [
 main = ocr.select_main_block(dets, 1600, 1000)
 assert [d[1] for d in main] == ["ERGONOMIC", "MOUSE", "Rokytop"], [d[1] for d in main]
 assert len(ocr.select_main_block(dets[:2], 1600, 1000)) == 2
+# dos parrafos separados de la misma pagina se conservan
+dets2 = [(box(300, 100), "Titulo", 0.9), (box(300, 140), "primer", 0.9), (box(300, 180), "parrafo", 0.9),
+         (box(300, 700), "segundo", 0.9), (box(300, 740), "parrafo", 0.9), (box(300, 780), "largo", 0.9)]
+assert len(ocr.select_main_block(dets2, 1600, 1000)) == 6
 
 # 6) fotos oscuras se aclaran; las normales no cambian
 import numpy as np

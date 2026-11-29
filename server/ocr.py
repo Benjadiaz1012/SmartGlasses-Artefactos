@@ -112,6 +112,10 @@ EASY_MAIN_BLOCK = os.getenv("EASY_MAIN_BLOCK", "1") == "1"
 # Distancia maxima entre cajas del mismo bloque, en alturas de linea
 EASY_BLOCK_GAP = float(os.getenv("EASY_BLOCK_GAP", "3.0"))
 
+# Ademas del bloque principal se conservan los bloques cuyo peso sea al menos
+# esta fraccion del principal (parrafos separados de una misma pagina)
+EASY_BLOCK_KEEP = float(os.getenv("EASY_BLOCK_KEEP", "0.35"))
+
 
 def _auto_gamma(array: np.ndarray) -> np.ndarray:
     """Aclara las fotos oscuras (exposicion corta) hacia un brillo medio."""
@@ -187,9 +191,17 @@ def select_main_block(detections, width: int, height: int):
 
         return area * (1.0 - 0.6 * min(dist / 0.7, 1.0))
 
-    best = max(groups.values(), key=weight)
+    weights = {root: weight(indexes) for root, indexes in groups.items()}
+    top = max(weights.values())
 
-    return [detections[i] for i in sorted(best)]
+    keep = sorted(
+        i
+        for root, indexes in groups.items()
+        if weights[root] >= EASY_BLOCK_KEEP * top
+        for i in indexes
+    )
+
+    return [detections[i] for i in keep]
 
 
 def _extract_easyocr(

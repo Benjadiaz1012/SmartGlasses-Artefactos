@@ -1,3 +1,7 @@
+# El .env se carga al importar config: debe ser lo PRIMERO, para que los
+# ajustes de ocr, smart_ocr, speech y vlm (EASY_*, GUIDE_*, VLM_*) lo vean.
+import config  # noqa: F401
+
 
 from fastapi import (
     FastAPI,
