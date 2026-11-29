@@ -61,7 +61,10 @@ def enough_text(text: str, conf: float) -> bool:
     """True si hay texto de verdad: 2 o mas palabras, o una sola palabra
     larga (un letrero) leida con mucha seguridad. Evita leer basura."""
 
-    tokens = text.replace(".", " ").split()
+    tokens = [
+        t.strip(".,;:!?'\"“”‘’()[]") for t in text.split()
+    ]
+    tokens = [t for t in tokens if t]
 
     real = [t for t in tokens if _is_word(t)]
     numbers = [t for t in tokens if t.isdigit()]
@@ -71,6 +74,10 @@ def enough_text(text: str, conf: float) -> bool:
 
     # Un letrero de una sola palabra larga, leido con mucha seguridad
     if len(real) == 1 and len(real[0]) >= 4 and conf >= 0.85:
+        return True
+
+    # Una palabra larga (nombre de producto) con confianza aceptable
+    if len(real) == 1 and len(real[0]) >= 6 and conf >= 0.6:
         return True
 
     # Un precio o numero suelto: pocas piezas y muy seguro

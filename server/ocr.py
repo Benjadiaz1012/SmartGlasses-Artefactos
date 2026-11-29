@@ -49,7 +49,12 @@ def _get_easy_reader():
 
 def group_lines(detections):
     """Ordena detecciones de EasyOCR en renglones de arriba a abajo
-    y de izquierda a derecha. detections: (caja, texto, confianza)."""
+    y de izquierda a derecha. detections: (caja, texto, confianza).
+
+    Dos cajas son del mismo renglon si estan a la misma altura Y una al lado
+    de la otra. Dos renglones apilados cuyas cajas se pisan un poco en
+    vertical (comun en letra grande) tienen mucho solapamiento horizontal y
+    se mantienen separados."""
 
     items = []
 
@@ -62,18 +67,30 @@ def group_lines(detections):
             "text": text.strip(),
             "conf": float(conf),
             "x": min(xs),
+            "x1": max(xs),
             "yc": (min(ys) + max(ys)) / 2,
             "h": max(ys) - min(ys),
         })
 
     items.sort(key=lambda i: i["yc"])
 
+    def side_by_side(a, b):
+
+        overlap = min(a["x1"], b["x1"]) - max(a["x"], b["x"])
+        narrow = min(a["x1"] - a["x"], b["x1"] - b["x"])
+
+        return overlap < 0.3 * max(narrow, 1)
+
     lines = []
 
     for item in items:
 
-        if lines and abs(item["yc"] - lines[-1][0]["yc"]) < 0.6 * max(
-            item["h"], lines[-1][0]["h"]
+        if (
+            lines
+            and abs(item["yc"] - lines[-1][0]["yc"]) < 0.6 * max(
+                item["h"], lines[-1][0]["h"]
+            )
+            and all(side_by_side(item, other) for other in lines[-1])
         ):
             lines[-1].append(item)
 

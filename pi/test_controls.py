@@ -173,6 +173,14 @@ assert cmd[cmd.index("-t") + 1] == "1000"
 glasses.SHUTTER_US = ""; glasses.GAIN = ""; glasses.CAPTURE_TIMEOUT_MS = "2500"; seen2.clear()
 glasses.capture(glasses.Path("/tmp/y.jpg"))
 assert "--shutter" not in seen2[0] and "--gain" not in seen2[0]
+# 14c) exposicion automatica de tiempos cortos y brillo
+seen2.clear()
+glasses.EXPOSURE_MODE = "sport"; glasses.EV = "1"
+glasses.capture(glasses.Path("/tmp/y.jpg"))
+cmd = seen2[0]
+assert cmd[cmd.index("--exposure") + 1] == "sport" and cmd[cmd.index("--ev") + 1] == "1"
+assert "--shutter" not in cmd
+glasses.EXPOSURE_MODE = ""; glasses.EV = ""
 # 15) giro de 90 grados horario con Pillow
 from PIL import Image as _I
 im = _I.new("RGB", (200, 100), "white"); im.paste((255, 0, 0), (0, 0, 30, 30))

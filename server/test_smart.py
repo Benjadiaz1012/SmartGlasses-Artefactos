@@ -93,6 +93,8 @@ assert not speech.enough_text("7 4 a7 aes Yo e ES 2 y Ne", 0.63)
 assert speech.enough_text("Mantengase fuera del alcance", 0.5)
 assert speech.enough_text("SALIDA", 0.9) and not speech.enough_text("SALIDA", 0.5)
 assert speech.enough_text("12 50", 0.95)
+assert speech.enough_text("Tetralisal' 300.", 0.65)
+assert not speech.enough_text("ASA 7", 0.65)
 
 # 5) avisos segun la causa
 g = speech.guidance

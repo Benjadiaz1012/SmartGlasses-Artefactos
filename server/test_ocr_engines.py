@@ -29,6 +29,14 @@ r3 = ocr.extract_text(im, engine="easyocr", min_word_conf=99.9)
 assert r3["text"] == "" and r3["words"] == 0, r3
 print("MOTORES OCR: TODAS LAS PRUEBAS OK", "| easyocr:", repr(r2["text"]))
 
+# 4b) renglones apilados cuyas cajas se pisan en vertical no se mezclan
+dets = [
+    (box(718, 700, 296, 48), "una taza de cafe", 0.8),
+    (box(735, 660, 266, 62), "Compartamos", 0.8),
+]
+orden = [i["text"] for i in ocr.group_lines(dets)]
+assert orden == ["Compartamos", "una taza de cafe"], orden
+
 # 5) bloque principal: el texto suelto lejos del bloque se descarta
 box = lambda x, y, w=300, h=40: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
 dets = [

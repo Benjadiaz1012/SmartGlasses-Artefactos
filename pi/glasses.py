@@ -62,6 +62,12 @@ PHOTO_DIR = os.getenv("PHOTO_DIR", "").strip()
 SHUTTER_US = os.getenv("SHUTTER_US", "").strip()
 GAIN = os.getenv("GAIN", "").strip()
 
+# Alternativa a la exposicion fija: exposicion automatica que prefiere
+# tiempos cortos ("sport") y compensacion de brillo EV (por ejemplo "1").
+# Con "sport" la camara sube la ganancia en vez de alargar la exposicion.
+EXPOSURE_MODE = os.getenv("EXPOSURE_MODE", "").strip()
+EV = os.getenv("EV", "").strip()
+
 # Tiempo (ms) que la camara espera antes de disparar
 CAPTURE_TIMEOUT_MS = os.getenv("CAPTURE_TIMEOUT_MS", "2500")
 
@@ -183,6 +189,12 @@ def capture(image_path: Path):
 
     if CAPTURE_ROTATION == "180":
         base += ["--rotation", "180"]
+
+    if EXPOSURE_MODE and not SHUTTER_US:
+        base += ["--exposure", EXPOSURE_MODE]
+
+    if EV:
+        base += ["--ev", EV]
 
     if SHUTTER_US:
         base += ["--shutter", SHUTTER_US]
