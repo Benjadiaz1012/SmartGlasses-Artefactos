@@ -31,13 +31,19 @@ PROMPTS = {
     "billetes": (
         "Eres un asistente para una persona con baja vision. En la imagen puede "
         "haber billetes o monedas. Di la denominacion de cada uno y el total, "
-        "en español, con frases cortas. Si no estas seguro de alguno, dilo con "
-        "claridad en lugar de adivinar. Si no ves billetes ni monedas, dilo."
+        "en español, con frases cortas y sin introduccion. Responde solo con "
+        "texto plano: sin asteriscos, sin listas, sin negritas. Ejemplo: "
+        "'Un billete de 5 dolares. Total: 5 dolares.' Si no estas seguro de "
+        "alguno, dilo con claridad en lugar de adivinar. Para saber la "
+        "denominacion lee el numero grande impreso en las esquinas del billete, "
+        "con cuidado: no confundas 10 con 1 ni 20 con 2. Si no ves billetes "
+        "ni monedas, dilo."
     ),
     "describir": (
         "Eres un asistente para una persona con baja vision. Describe en español, "
         "en dos o tres frases cortas, lo mas importante que se ve. Si hay texto "
-        "grande, mencionalo."
+        "grande, mencionalo. Responde solo con texto plano, sin asteriscos, "
+        "sin listas y sin introduccion."
     ),
 }
 
@@ -47,6 +53,19 @@ def clean_answer(text: str) -> str:
 
     text = re.sub(r"<\|channel>thought.*?<channel\|>", "", text, flags=re.S)
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+
+    return strip_markdown(text)
+
+
+def strip_markdown(text: str) -> str:
+    """Quita asteriscos, almohadillas y vinetas: se lee en voz alta y se
+    muestra en el panel, donde no se renderiza markdown."""
+
+    text = re.sub(r"[*_`]{1,3}", "", text)
+    text = re.sub(r"(?m)^\s*#{1,6}\s*", "", text)
+    text = re.sub(r"(?m)^\s*[-•]\s+", "", text)
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{2,}", "\n", text)
 
     return text.strip()
 

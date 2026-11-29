@@ -1,6 +1,8 @@
 """Prueba panel, config y modos con VLM, sin piper ni Ollama reales."""
-import base64, io, os, sys, threading, types, json, wave
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import base64, io, os, sys, types, wave
+from unittest.mock import patch
+
+import requests
 
 os.environ["API_TOKEN"] = "token-de-prueba"
 # Voz simulada: no hace falta piper ni el modelo .onnx
@@ -14,17 +16,27 @@ fake_tts.generate_audio = lambda text: _wav()
 fake_tts.audio_to_base64 = lambda a: base64.b64encode(a).decode()
 sys.modules["tts"] = fake_tts
 
-# Ollama simulado
+# Ollama simulado en el límite HTTP, sin abrir sockets.
 seen = {}
-class Fake(BaseHTTPRequestHandler):
-    def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        seen["model"] = body["model"]; seen["has_image"] = bool(body["messages"][0].get("images"))
-        seen["prompt"] = body["messages"][0]["content"]; seen["think"] = body.get("think", "ausente"); seen["keep"] = body.get("keep_alive"); seen["tokens"] = (body.get("options") or {}).get("num_predict")
-        out = json.dumps({"message": {"content": "Un billete de cinco dolares."}}).encode()
-        self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(out)
-    def log_message(self, *a): pass
-srv = HTTPServer(("127.0.0.1", 0), Fake); threading.Thread(target=srv.serve_forever, daemon=True).start()
+OLLAMA_URL = "http://ollama-prueba"
+
+def fake_post(url, *, json, timeout):
+    if url != OLLAMA_URL + "/api/chat":
+        raise requests.ConnectionError("Ollama no disponible")
+    message = json["messages"][0]
+    seen.update(
+        model=json["model"],
+        has_image=bool(message.get("images")),
+        prompt=message["content"],
+        think=json.get("think"),
+        keep=json.get("keep_alive"),
+        tokens=json["options"]["num_predict"],
+        context=json["options"].get("num_ctx"),
+    )
+    response = requests.Response()
+    response.status_code = 200
+    response._content = b'{"message":{"content":"**Un billete de cinco dolares.**"}}'
+    return response
 
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -33,7 +45,6 @@ H = {"X-Token": "token-de-prueba"}
 def photo():
     b = io.BytesIO(); Image.new("RGB", (300, 200), "white").save(b, "JPEG"); return b.getvalue()
 
-import importlib
 # 1) sin VLM configurado -> no disponible
 import vlm; vlm.VLM_URL = ""
 import app as appmod
@@ -41,11 +52,15 @@ c = TestClient(appmod.app)
 r = c.post("/process", headers=H, files={"file": ("a.jpg", photo(), "image/jpeg")}, data={"mode": "billetes"}).json()
 assert r["hint"] == "not_available", r
 # 2) con VLM simulado
-vlm.VLM_URL = f"http://127.0.0.1:{srv.server_port}"; vlm.VLM_MODEL = "gemma-prueba"
+vlm.VLM_URL = OLLAMA_URL
+vlm.VLM_MODEL = "gemma-prueba"
+vlm.VLM_NUM_CTX = "2048"
+http = patch("vlm.requests.post", side_effect=fake_post)
+http.start()
 r = c.post("/process", headers=H, files={"file": ("a.jpg", photo(), "image/jpeg")}, data={"mode": "billetes"}).json()
 assert r["hint"] == "ok" and r["text"] == "Un billete de cinco dolares." and r["audio"], r
 assert seen["model"] == "gemma-prueba" and seen["has_image"] and "billetes" in seen["prompt"]
-assert seen["think"] is False and seen["keep"] and seen["tokens"] == 200, seen
+assert seen["think"] is False and seen["keep"] and seen["tokens"] == vlm.VLM_MAX_TOKENS and seen["context"] == 2048, seen
 # 3) VLM caido -> error hablado, no 500
 vlm.VLM_URL = "http://127.0.0.1:1"
 r = c.post("/process", headers=H, files={"file": ("a.jpg", photo(), "image/jpeg")}, data={"mode": "describir"})
@@ -82,8 +97,8 @@ assert vlm.clean_answer("<|channel>thought\nrazonando<channel|>Un billete de cin
 assert vlm.clean_answer("<think>x</think> Hola") == "Hola"
 assert vlm.clean_answer("  Solo respuesta  ") == "Solo respuesta"
 # precarga del modelo: no manda imagen y responde
-import vlm as _vlm
-_vlm.VLM_URL = f"http://127.0.0.1:{srv.server_port}"
-assert _vlm.warmup() is True
-assert seen["has_image"] is False
+vlm.VLM_URL = OLLAMA_URL
+assert vlm.warmup() is True
+assert seen["has_image"] is False and seen["context"] == 2048
+http.stop()
 print("SERVIDOR: TODAS LAS PRUEBAS OK")
