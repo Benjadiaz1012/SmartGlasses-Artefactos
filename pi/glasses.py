@@ -7,6 +7,9 @@ import subprocess
 import tempfile
 import time
 import binascii
+import io
+import threading
+import wave
 
 from pathlib import Path
 
@@ -39,12 +42,57 @@ BLUR_MIN = float(
     os.getenv("BLUR_MIN", "20")
 )
 
+CAPTURE_WIDTH = os.getenv("CAPTURE_WIDTH", "2304")
+CAPTURE_HEIGHT = os.getenv("CAPTURE_HEIGHT", "1296")
+
+# Silencio al inicio del audio: el sink Bluetooth tarda en despertar
+# y se come el comienzo de la frase.
+AUDIO_LEAD_SECONDS = float(
+    os.getenv("AUDIO_LEAD_SECONDS", "0.5")
+)
+
+# Aviso hablado "Procesando" tras capturar (0 para desactivarlo)
+PROCESSING_CUE = os.getenv("PROCESSING_CUE", "1") == "1"
+
 
 # ==============================
 # REPRODUCCION DE AUDIO
 # ==============================
 
+def pad_wav_start(audio: bytes, seconds: float) -> bytes:
+    """Antepone silencio a un WAV conservando sus parametros."""
+
+    if seconds <= 0:
+        return audio
+
+    try:
+
+        with wave.open(io.BytesIO(audio), "rb") as source:
+            params = source.getparams()
+            frames = source.readframes(source.getnframes())
+
+        silence = b"\x00" * (
+            int(params.framerate * seconds)
+            * params.nchannels
+            * params.sampwidth
+        )
+
+        out = io.BytesIO()
+
+        with wave.open(out, "wb") as target:
+            target.setparams(params)
+            target.writeframes(silence + frames)
+
+        return out.getvalue()
+
+    except (wave.Error, EOFError):
+
+        return audio
+
+
 def play_audio(audio: bytes):
+
+    audio = pad_wav_start(audio, AUDIO_LEAD_SECONDS)
 
     with tempfile.TemporaryDirectory() as folder:
 
@@ -88,18 +136,38 @@ def capture(image_path: Path):
 
     print("[CAMARA] Capturando imagen...")
 
-    subprocess.run(
-        [
-            "rpicam-still",
-            "-n",
-            "-t", "2000",
-            "--width", "1600",
-            "--height", "1200",
-            "-o", str(image_path)
-        ],
-        check=True,
-        timeout=30
-    )
+    base = [
+        "rpicam-still",
+        "-n",
+        "-t", "2500",
+        "--width", CAPTURE_WIDTH,
+        "--height", CAPTURE_HEIGHT,
+        "-o", str(image_path)
+    ]
+
+    autofocus = [
+        "--autofocus-mode", "auto",
+        "--autofocus-on-capture"
+    ]
+
+    try:
+
+        subprocess.run(
+            base + autofocus,
+            check=True,
+            timeout=30
+        )
+
+    except subprocess.CalledProcessError:
+
+        # Camara sin autoenfoque o version sin esas opciones
+        print("[CAMARA] Sin autoenfoque, reintentando.")
+
+        subprocess.run(
+            base,
+            check=True,
+            timeout=30
+        )
 
     print("[CAMARA] Imagen capturada.")
 
@@ -167,7 +235,16 @@ def ask_server(image_path: Path, mode: str):
 # PROCESAMIENTO PRINCIPAL
 # ==============================
 
+def _cue():
+
+    try:
+        speak_local("Procesando")
+    except (subprocess.SubprocessError, OSError):
+        pass
+
+
 def process_once(mode="leer", ignore_blur=False):
+    """Devuelve los bytes del audio reproducido (o None si fallo)."""
 
     start = time.monotonic()
 
@@ -192,9 +269,16 @@ def process_once(mode="leer", ignore_blur=False):
                 "Intenta apuntar nuevamente."
             )
 
-            return
+            return None
 
-        # 3. Enviar al servidor
+        # 3. Avisar y enviar al servidor
+        if PROCESSING_CUE:
+
+            threading.Thread(
+                target=_cue,
+                daemon=True
+            ).start()
+
         try:
 
             result = ask_server(image_path, mode)
@@ -207,7 +291,7 @@ def process_once(mode="leer", ignore_blur=False):
                 "No pude obtener una respuesta del servidor."
             )
 
-            return
+            return None
 
         # 4. Mostrar resultado
         print("\n--- RESULTADO ---")
@@ -233,6 +317,8 @@ def process_once(mode="leer", ignore_blur=False):
 
         print("[AUDIO] Reproduccion finalizada.")
 
+        return audio
+
 
 # ==============================
 # PUNTO DE ENTRADA
@@ -255,6 +341,12 @@ def main():
         action="store_true"
     )
 
+    parser.add_argument(
+        "--run",
+        action="store_true",
+        help="Modo continuo con botones y LED"
+    )
+
     args = parser.parse_args()
 
     if not SERVER_URL or not API_TOKEN:
@@ -271,6 +363,23 @@ def main():
     print(f"Modo: {args.once}")
 
     try:
+
+        if args.run:
+
+            from controls import Controller, run
+
+            run(
+                Controller(
+                    process=lambda mode: process_once(
+                        mode,
+                        args.ignore_blur
+                    ),
+                    speak=speak_local,
+                    play=play_audio
+                )
+            )
+
+            return 0
 
         process_once(
             args.once,
