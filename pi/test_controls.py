@@ -163,4 +163,13 @@ assert "--autofocus-on-capture" not in cmd
 glasses.CAPTURE_ROTATION = "0"; glasses.FOCUS_MODE = "auto"; seen2.clear()
 glasses.capture(glasses.Path("/tmp/y.jpg"))
 assert "--rotation" not in seen2[0] and "--autofocus-on-capture" in seen2[0]
+# 15) giro de 90 grados horario con Pillow
+from PIL import Image as _I
+im = _I.new("RGB", (200, 100), "white"); im.paste((255, 0, 0), (0, 0, 30, 30))
+im.save("/tmp/rot.jpg", quality=100)
+glasses.rotate_file(glasses.Path("/tmp/rot.jpg"), 90)
+r = _I.open("/tmp/rot.jpg"); assert r.size == (100, 200), r.size
+px = r.getpixel((85, 15)); assert px[0] > 200 and px[1] < 80, px   # esquina roja: arriba-izq pasa a arriba-der
+glasses.rotate_file(glasses.Path("/tmp/rot.jpg"), 270)
+assert _I.open("/tmp/rot.jpg").size == (200, 100)
 print("TODAS LAS PRUEBAS OK")

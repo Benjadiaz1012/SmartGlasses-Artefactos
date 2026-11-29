@@ -43,7 +43,8 @@ BLUR_MIN = float(
     os.getenv("BLUR_MIN", "20")
 )
 
-# Giro de la imagen: "180" si la camara esta montada al reves
+# Giro horario de la imagen en grados: "0", "90", "180" o "270"
+# (180 lo hace la camara; 90 y 270 se hacen con Pillow)
 CAPTURE_ROTATION = os.getenv("CAPTURE_ROTATION", "0")
 
 # Enfoque: "auto" o "manual". En manual, LENS_POSITION son dioptrias
@@ -141,6 +142,19 @@ def speak_local(text: str):
 # CAPTURA DE FOTOGRAFIAS
 # ==============================
 
+def rotate_file(image_path: Path, degrees_clockwise: int):
+    """Gira un JPEG 90 o 270 grados en sentido horario."""
+
+    with Image.open(image_path) as image:
+
+        rotated = image.rotate(
+            -degrees_clockwise,
+            expand=True
+        )
+
+        rotated.save(image_path, quality=95)
+
+
 def capture(image_path: Path):
 
     print("[CAMARA] Capturando imagen...")
@@ -154,8 +168,8 @@ def capture(image_path: Path):
         "-o", str(image_path)
     ]
 
-    if CAPTURE_ROTATION in ("180",):
-        base += ["--rotation", CAPTURE_ROTATION]
+    if CAPTURE_ROTATION == "180":
+        base += ["--rotation", "180"]
 
     if FOCUS_MODE == "manual":
 
@@ -189,6 +203,9 @@ def capture(image_path: Path):
             check=True,
             timeout=30
         )
+
+    if CAPTURE_ROTATION in ("90", "270"):
+        rotate_file(image_path, int(CAPTURE_ROTATION))
 
     print("[CAMARA] Imagen capturada.")
 
