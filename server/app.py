@@ -22,15 +22,13 @@ import os
 import time
 from pathlib import Path
 
-from ocr import extract_text
-import smart_ocr
+import work_ocr
 from speech import clean_for_speech, enough_text, guidance
 from tts import generate_audio, audio_to_base64
 from auth import verify_token
 from panel import router as panel_router
 from state import state
 import vlm
-import work_ocr
 
 from config import (
     MIN_CONF,
@@ -46,9 +44,6 @@ app = FastAPI(
 )
 
 logger = logging.getLogger("uvicorn.error")
-
-# "smart" (preparacion de imagen y varias lecturas) o "simple" (una lectura)
-OCR_PIPELINE = os.getenv("OCR_PIPELINE", "smart").strip().lower()
 
 # Carpeta donde se guarda cada foto recibida (y su resultado) para poder
 # revisarla y armar el banco de pruebas. Vacio = no guardar.
@@ -190,33 +185,11 @@ def process_image(
 
         try:
 
-            if OCR_PIPELINE == "simple":
-                result = extract_text(image)
-
-            else:
-                result = smart_ocr.read(image)
-
-                info = {
-                    "variant": result["variant"],
-                    "score": result["score"],
-                    "tried": result["tried"],
-                    "seconds": result["seconds"],
-                    "analysis": result["analysis"],
-                }
-
-                logger.info("OCR inteligente: %s", info)
-
-                # Segunda opinion del laboratorio solo si la lectura local es debil
-                if work_ocr.enabled() and result["score"] < smart_ocr.GOOD_SCORE:
-                    remote = work_ocr.read(image)
-
-                    if remote and (
-                        smart_ocr.plausible_words(remote)
-                        > smart_ocr.plausible_words(result["text"])
-                    ):
-                        result = dict(result, text=remote, conf=0.85,
-                                      words=len(remote.split()))
-                        info["variant"] = "laboratorio"
+            result = work_ocr.recognize(image)
+            info = {key: result[key] for key in (
+                "variant", "score", "tried", "seconds", "analysis", "ocr_source"
+            ) if key in result}
+            logger.info("OCR: %s", info)
 
         except pytesseract.TesseractNotFoundError:
             raise HTTPException(
@@ -243,7 +216,7 @@ def process_image(
 
         spoken = clean_for_speech(text)
 
-        if not enough_text(spoken, conf):
+        if not result.get("ocr_source") and not enough_text(spoken, conf):
             spoken = ""
             text = ""
             words = 0
