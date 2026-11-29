@@ -204,6 +204,55 @@ def select_main_block(detections, width: int, height: int):
     return [detections[i] for i in keep]
 
 
+# Detectar sobre una copia reducida (rapido) pero reconocer cada linea sobre
+# la foto a resolucion completa: mas detalle en letras pequenas.
+EASY_FULLRES = os.getenv("EASY_FULLRES", "1") == "1"
+
+
+def _detect_and_recognize(reader, small: np.ndarray, full: np.ndarray, options):
+    """Detecta cajas en `small` y lee cada una sobre `full` (misma escena a
+    mayor resolucion). Devuelve [(caja, texto, confianza)] en coordenadas de
+    `small`."""
+
+    import cv2
+
+    options = options or {}
+
+    horizontal, free = reader.detect(small, **options)
+    horizontal, free = horizontal[0], free[0]
+
+    if not horizontal and not free:
+        return []
+
+    fx = full.shape[1] / small.shape[1]
+    fy = full.shape[0] / small.shape[0]
+
+    h_scaled = [
+        [int(x0 * fx), int(x1 * fx), int(y0 * fy), int(y1 * fy)]
+        for x0, x1, y0, y1 in horizontal
+    ]
+    f_scaled = [
+        [[int(px * fx), int(py * fy)] for px, py in polygon]
+        for polygon in free
+    ]
+
+    gray = cv2.cvtColor(full, cv2.COLOR_RGB2GRAY)
+
+    results = reader.recognize(gray, h_scaled, f_scaled)
+
+    # De coordenadas de la foto completa a las de la copia reducida
+    scaled = []
+
+    for box, text, conf in results:
+        scaled.append((
+            [[px / fx, py / fy] for px, py in box],
+            text,
+            conf,
+        ))
+
+    return scaled
+
+
 def _extract_easyocr(
     image: Image.Image,
     min_word_conf: float,
@@ -214,23 +263,42 @@ def _extract_easyocr(
     options: parametros del detector de EasyOCR (text_threshold, low_text)."""
 
     rgb = image.convert("RGB")
-    rgb.thumbnail((EASYOCR_MAX_SIDE, EASYOCR_MAX_SIDE))
+    full = _auto_gamma(np.asarray(rgb))
 
-    array = _auto_gamma(np.asarray(rgb))
+    small_img = rgb.copy()
+    small_img.thumbnail((EASYOCR_MAX_SIDE, EASYOCR_MAX_SIDE))
+    array = _auto_gamma(np.asarray(small_img))
 
     if enhance:
         import cv2
 
-        lab = cv2.cvtColor(array, cv2.COLOR_RGB2LAB)
-        lab[:, :, 0] = cv2.createCLAHE(
-            clipLimit=2.0, tileGridSize=(8, 8)
-        ).apply(lab[:, :, 0])
-        array = cv2.cvtColor(lab, cv2.COLOR_LAB2RGB)
+        def clahe(arr):
+            lab = cv2.cvtColor(arr, cv2.COLOR_RGB2LAB)
+            lab[:, :, 0] = cv2.createCLAHE(
+                clipLimit=2.0, tileGridSize=(8, 8)
+            ).apply(lab[:, :, 0])
+            return cv2.cvtColor(lab, cv2.COLOR_LAB2RGB)
+
+        array = clahe(array)
+        full = clahe(full)
 
     reader = _get_easy_reader()
 
+    detections = None
+
     with _easy_lock:
-        detections = reader.readtext(array, **(options or {}))
+
+        if EASY_FULLRES and full.shape[1] > array.shape[1]:
+
+            try:
+                detections = _detect_and_recognize(
+                    reader, array, full, options
+                )
+            except Exception:
+                detections = None
+
+        if detections is None:
+            detections = reader.readtext(array, **(options or {}))
 
     if EASY_MAIN_BLOCK:
         height_px, width_px = array.shape[:2]
