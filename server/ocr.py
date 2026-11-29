@@ -34,7 +34,7 @@ def _get_easy_reader():
 
             try:
                 import torch
-                gpu = torch.cuda.is_available()
+                gpu = torch.cuda.is_available() and os.getenv("EASY_GPU", "1") == "1"
             except ImportError:
                 gpu = False
 
