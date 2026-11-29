@@ -32,7 +32,9 @@ PROMPTS = {
         "en español, con frases cortas y sin introduccion. Responde solo con "
         "texto plano: sin asteriscos, sin listas, sin negritas. Ejemplo: "
         "'Un billete de 5 dolares. Total: 5 dolares.' Si no estas seguro de "
-        "alguno, dilo con claridad en lugar de adivinar. Si no ves billetes "
+        "alguno, dilo con claridad en lugar de adivinar. Para saber la "
+        "denominacion lee el numero grande impreso en las esquinas del billete, "
+        "con cuidado: no confundas 10 con 1 ni 20 con 2. Si no ves billetes "
         "ni monedas, dilo."
     ),
     "describir": (
