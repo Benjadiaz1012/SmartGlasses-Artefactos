@@ -88,6 +88,93 @@ def group_lines(detections):
     return ordered
 
 
+# Quedarse solo con el bloque de texto principal (descarta letreros, camisetas
+# y otros textos sueltos de la escena). "0" para leer todo.
+EASY_MAIN_BLOCK = os.getenv("EASY_MAIN_BLOCK", "1") == "1"
+
+# Distancia maxima entre cajas del mismo bloque, en alturas de linea
+EASY_BLOCK_GAP = float(os.getenv("EASY_BLOCK_GAP", "3.0"))
+
+
+def _auto_gamma(array: np.ndarray) -> np.ndarray:
+    """Aclara las fotos oscuras (exposicion corta) hacia un brillo medio."""
+
+    import cv2
+
+    mean = float(array.mean())
+
+    if mean >= 90 or mean < 5:
+        return array
+
+    gamma = np.log(0.45) / np.log(mean / 255.0)
+    gamma = min(max(gamma, 0.35), 1.0)
+
+    table = (np.linspace(0, 1, 256) ** gamma * 255).astype("uint8")
+
+    return cv2.LUT(array, table)
+
+
+def select_main_block(detections, width: int, height: int):
+    """De las detecciones (caja, texto, confianza) deja las del grupo mas
+    importante: el de mayor area x confianza, con preferencia por el centro
+    de la foto. Las cajas cercanas (hasta EASY_BLOCK_GAP alturas) forman un
+    grupo."""
+
+    if len(detections) < 3:
+        return detections
+
+    boxes = []
+
+    for box, _, conf in detections:
+        xs = [p[0] for p in box]
+        ys = [p[1] for p in box]
+        boxes.append((min(xs), min(ys), max(xs), max(ys), float(conf)))
+
+    gap = EASY_BLOCK_GAP * float(np.median([b[3] - b[1] for b in boxes]))
+
+    parent = list(range(len(boxes)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, a in enumerate(boxes):
+        for j in range(i + 1, len(boxes)):
+            b = boxes[j]
+
+            if (
+                a[0] - gap <= b[2] and b[0] - gap <= a[2]
+                and a[1] - gap <= b[3] and b[1] - gap <= a[3]
+            ):
+                parent[find(i)] = find(j)
+
+    groups = {}
+
+    for i in range(len(boxes)):
+        groups.setdefault(find(i), []).append(i)
+
+    def weight(indexes):
+
+        area = sum(
+            (boxes[i][2] - boxes[i][0]) * (boxes[i][3] - boxes[i][1])
+            * boxes[i][4]
+            for i in indexes
+        )
+
+        cx = np.mean([(boxes[i][0] + boxes[i][2]) / 2 for i in indexes])
+        cy = np.mean([(boxes[i][1] + boxes[i][3]) / 2 for i in indexes])
+
+        dist = float(np.hypot(cx / width - 0.5, cy / height - 0.5))
+
+        return area * (1.0 - 0.6 * min(dist / 0.7, 1.0))
+
+    best = max(groups.values(), key=weight)
+
+    return [detections[i] for i in sorted(best)]
+
+
 def _extract_easyocr(
     image: Image.Image,
     min_word_conf: float,
@@ -100,7 +187,7 @@ def _extract_easyocr(
     rgb = image.convert("RGB")
     rgb.thumbnail((EASYOCR_MAX_SIDE, EASYOCR_MAX_SIDE))
 
-    array = np.asarray(rgb)
+    array = _auto_gamma(np.asarray(rgb))
 
     if enhance:
         import cv2
@@ -115,6 +202,10 @@ def _extract_easyocr(
 
     with _easy_lock:
         detections = reader.readtext(array, **(options or {}))
+
+    if EASY_MAIN_BLOCK:
+        height_px, width_px = array.shape[:2]
+        detections = select_main_block(detections, width_px, height_px)
 
     kept = [
         item

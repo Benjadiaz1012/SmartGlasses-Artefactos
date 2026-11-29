@@ -83,7 +83,7 @@ assert a_dark["brightness"] < speech.GUIDE_DARK < a_ok["brightness"], (a_dark, a
 assert a_blur["sharpness_center"] < a_ok["sharpness_center"] / 4, (a_blur, a_ok)
 
 # 4) limpieza para la voz
-assert speech.clean_for_speech("SEs E Tome una tableta cada ocho horas ~ | despues de los alimen- tos. Cuesta $5 & 10%") == \
+assert speech.clean_for_speech("Ñ ale e e a Tome una tableta cada ocho horas ~ | despues de los alimen- tos. Cuesta $5 & 10%") == \
     "Tome una tableta cada ocho horas despues de los alimentos. Cuesta 5 dólares y 10 por ciento."
 assert speech.clean_for_speech("Hola mundo") == "Hola mundo."
 assert speech.clean_for_speech("| ~ _ — .") == ""

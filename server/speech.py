@@ -27,28 +27,32 @@ def _is_word(token: str) -> bool:
 
 
 def _trim_noise_edges(tokens: list, run: int = 3) -> list:
-    """Quita basura al inicio y al final: el texto de verdad empieza donde
-    hay `run` palabras seguidas que parecen palabras."""
+    """Quita basura al inicio y al final. El texto de verdad empieza en una
+    palabra que parece palabra y que tiene cerca (en 3 piezas) otra mas; las
+    palabras cortas legitimas (yo, ya, de, la) no cuentan como basura."""
 
     if len(tokens) < 2 * run:
         return tokens
 
-    flags = [_is_word(t) or t.isdigit() for t in tokens]
+    strict = [_is_word(t) or t.isdigit() for t in tokens]
 
-    def first_run(flags):
+    def good(flags, i):
+        return flags[i] and sum(flags[i:i + run]) >= 2
+
+    def first_good(flags):
         for i in range(len(flags) - run + 1):
-            if all(flags[i:i + run]):
+            if good(flags, i):
                 return i
         return None
 
-    start = first_run(flags)
+    start = first_good(strict)
 
     if start is None:
         return tokens
 
-    end_from_right = first_run(flags[::-1])
+    from_right = first_good(strict[::-1])
 
-    end = len(tokens) - end_from_right
+    end = len(tokens) - (from_right or 0)
 
     return tokens[start:end]
 
