@@ -222,3 +222,15 @@ assert asked == [1] and cq.last_audio == b"resp"
 cn = Controller(lambda mode, auto=False: b"x", lambda t: None, lambda a: None)
 cn.on_ask()  # sin micrófono configurado: no falla
 print("PREGUNTA CON BOTON: OK")
+
+# El cambio de modo con el boton no se deshace por la sincronizacion del panel
+from controls import RemoteSync
+modes_spoken = []
+cm = Controller(lambda mode, auto=False: b"x", modes_spoken.append, lambda a: None)
+pushed = []
+rsm = RemoteSync(cm, fetch=lambda: {"mode": "leer"}, push=pushed.append, set_volume=lambda v: None)
+cm.on_next_mode()
+rsm.step()  # el servidor todavia dice "leer": no debe revertir
+assert cm.mode == "billetes" and modes_spoken == ["Modo billetes"], (cm.mode, modes_spoken)
+assert pushed == [{"mode": "billetes"}], pushed
+print("MODO NO SE REVIERTE: OK")

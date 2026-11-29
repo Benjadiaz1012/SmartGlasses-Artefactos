@@ -3,41 +3,45 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lentes inteligentes · Panel</title>
+<title>Lentes inteligentes</title>
 <style>
-  :root { --bg:#f6f7f9; --card:#fff; --ink:#14181f; --muted:#5b6575; --line:#dfe3ea; --accent:#1f3a8a; --ok:#14804a; --warn:#b45309; }
+  :root { --bg:#000; --ink:#fff; --accent:#ffd400; --line:#fff; --ok:#3ddc84; --bad:#ff6b6b; --zoom:1; }
   * { box-sizing: border-box; }
-  body { margin:0; font:17px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
-  main { max-width:560px; margin:0 auto; padding:16px; display:grid; gap:14px; }
-  h1 { font-size:1.25rem; margin:4px 0 0; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; }
-  label { display:block; font-weight:600; margin-bottom:8px; }
-  .row { display:flex; gap:8px; flex-wrap:wrap; }
-  button, input[type=password] { font:inherit; border-radius:10px; border:1px solid var(--line); padding:12px 14px; min-height:48px; }
-  button { background:#fff; cursor:pointer; flex:1; }
-  button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
-  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); width:100%; font-weight:700; }
-  button:focus-visible, input:focus-visible { outline:3px solid #f59e0b; outline-offset:2px; }
+  html { font-size: calc(22px * var(--zoom)); }
+  body { margin:0; font-family: Arial, Helvetica, sans-serif; line-height:1.4; background:var(--bg); color:var(--ink); }
+  main { max-width:640px; margin:0 auto; padding:14px; display:grid; gap:16px; }
+  h1 { font-size:1.4rem; margin:4px 0; color:var(--accent); }
+  .card { border:3px solid var(--line); border-radius:18px; padding:14px; }
+  label, .label { display:block; font-weight:700; font-size:1.05rem; margin-bottom:10px; color:var(--accent); }
+  .grid { display:grid; gap:12px; }
+  button, input { font:inherit; border-radius:14px; border:3px solid var(--line); padding:14px; min-height:64px; background:#000; color:#fff; }
+  button { cursor:pointer; font-weight:700; width:100%; }
+  button.on { background:var(--accent); color:#000; border-color:var(--accent); }
+  button.big { min-height:96px; font-size:1.5rem; background:var(--accent); color:#000; border-color:var(--accent); }
+  button.small { min-height:56px; }
+  button:focus-visible, input:focus-visible { outline:5px solid #00e5ff; outline-offset:3px; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
   input[type=password] { width:100%; }
-  input[type=range] { width:100%; }
-  .status { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:.95rem; }
-  .dot { width:10px; height:10px; border-radius:50%; background:#9ca3af; }
+  input[type=range] { width:100%; min-height:56px; accent-color:var(--accent); }
+  .status { display:flex; align-items:center; gap:12px; font-size:1.1rem; font-weight:700; }
+  .dot { width:22px; height:22px; border-radius:50%; background:var(--bad); flex:0 0 auto; }
   .dot.on { background:var(--ok); }
-  .reading { white-space:pre-wrap; font-size:1.15rem; }
-  .meta { color:var(--muted); font-size:.9rem; margin-top:8px; }
-  #photo { width:100%; border-radius:10px; border:1px solid var(--line); display:none; background:#000; }
-  .msg { color:var(--warn); min-height:1.4em; }
+  .reading { white-space:pre-wrap; font-size:1.7rem; font-weight:700; line-height:1.35; }
+  .meta { font-size:.85rem; margin-top:10px; opacity:.85; }
+  #photo { width:100%; border-radius:12px; border:3px solid var(--line); display:none; }
+  .msg { color:var(--bad); min-height:1.2em; font-weight:700; }
+  .vol { display:grid; grid-template-columns:72px 1fr 72px; gap:10px; align-items:center; }
 </style>
 </head>
 <body>
 <main>
   <h1>Lentes inteligentes</h1>
 
-  <section class="card">
+  <section class="card" id="login">
     <label for="token">Token de acceso</label>
-    <div class="row">
-      <input id="token" type="password" autocomplete="off" placeholder="Pega el token del servidor">
-      <button id="save" style="flex:0 0 auto">Entrar</button>
+    <div class="grid">
+      <input id="token" type="password" autocomplete="off" placeholder="Pega el token">
+      <button id="save">Entrar</button>
     </div>
     <p class="msg" id="msg" role="status"></p>
   </section>
@@ -47,8 +51,8 @@
   </section>
 
   <section class="card">
-    <label>Modo</label>
-    <div class="row" id="modes">
+    <div class="label">Que quieres hacer</div>
+    <div class="grid" id="modes">
       <button data-mode="leer">Leer texto</button>
       <button data-mode="billetes">Billetes</button>
       <button data-mode="describir">Describir</button>
@@ -56,33 +60,58 @@
   </section>
 
   <section class="card">
-    <button class="primary" id="now">Leer ahora</button>
-    <div style="height:12px"></div>
-    <button id="auto" aria-pressed="false">Lectura automatica: apagada</button>
+    <button class="big" id="now">TOMAR FOTO</button>
+  </section>
+
+  <section class="card">
+    <div class="label">Ultima respuesta</div>
+    <div class="reading" id="last" aria-live="polite">Todavia no hay lecturas.</div>
+    <div class="meta" id="meta"></div>
   </section>
 
   <section class="card">
     <label for="vol">Volumen: <span id="volv">70</span>%</label>
-    <input id="vol" type="range" min="0" max="100" step="5" value="70">
+    <div class="vol">
+      <button class="small" id="volm" aria-label="Bajar volumen">-</button>
+      <input id="vol" type="range" min="0" max="100" step="5" value="70">
+      <button class="small" id="volp" aria-label="Subir volumen">+</button>
+    </div>
   </section>
 
   <section class="card">
-    <label>Ultima foto</label>
+    <button id="auto" aria-pressed="false">Lectura automatica: apagada</button>
+    <div style="height:12px"></div>
+    <div class="two">
+      <button class="small" id="zm" aria-label="Letra mas pequena">A-</button>
+      <button class="small" id="zp" aria-label="Letra mas grande">A+</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="label">Ultima foto</div>
     <img id="photo" alt="Ultima foto tomada por los lentes">
     <div class="meta" id="nophoto">Todavia no hay fotos.</div>
-  </section>
-
-  <section class="card">
-    <label>Ultima lectura</label>
-    <div class="reading" id="last" aria-live="polite">Todavia no hay lecturas.</div>
-    <div class="meta" id="meta"></div>
   </section>
 </main>
 <script>
 const $ = id => document.getElementById(id);
-let token = sessionStorage.getItem("token") || "";
+const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; };
+
+// El token puede venir en la direccion (#token=...) para guardarlo como marcador
+let token = "";
+const hash = new URLSearchParams(location.hash.slice(1));
+if (hash.get("token")) { token = hash.get("token"); store("token", token); history.replaceState(null, "", location.pathname); }
+else token = store("token") || "";
 $("token").value = token;
-let timer = null, volTimer = null, busy = false, lastPhotoTime = 0;
+if (token) $("login").style.display = "none";
+
+let zoom = parseFloat(store("zoom") || "1");
+function applyZoom() { document.documentElement.style.setProperty("--zoom", zoom); store("zoom", String(zoom)); }
+applyZoom();
+$("zp").onclick = () => { zoom = Math.min(1.8, zoom + 0.15); applyZoom(); };
+$("zm").onclick = () => { zoom = Math.max(0.8, zoom - 0.15); applyZoom(); };
+
+let timer = null, volTimer = null, lastPhotoTime = 0;
 
 async function api(path, options = {}) {
   const res = await fetch(path, { ...options, headers: { "X-Token": token, "Content-Type": "application/json" } });
@@ -102,11 +131,11 @@ async function loadPhoto() {
 }
 async function send(changes) {
   try { await api("/config", { method: "POST", body: JSON.stringify(changes) }); refresh(); }
-  catch (e) { $("msg").textContent = e.message; }
+  catch (e) { $("msg").textContent = e.message; $("login").style.display = "block"; }
 }
-const modeNames = { leer: "Leer texto", billetes: "Billetes", describir: "Describir" };
+const modeNames = { leer: "Leer texto", billetes: "Billetes", describir: "Describir", pregunta: "Pregunta" };
 async function refresh() {
-  if (!token || busy) return;
+  if (!token) return;
   try {
     const s = await api("/state");
     $("msg").textContent = "";
@@ -117,21 +146,25 @@ async function refresh() {
     $("auto").classList.toggle("on", s.config.auto);
     $("auto").setAttribute("aria-pressed", s.config.auto);
     if (document.activeElement !== $("vol")) { $("vol").value = s.config.volume; $("volv").textContent = s.config.volume; }
-    $("now").textContent = s.capture_pending ? "Esperando a los lentes..." : "Leer ahora";
+    $("now").textContent = s.capture_pending ? "ESPERANDO A LOS LENTES..." : "TOMAR FOTO";
     if (s.last) {
       $("last").textContent = s.last.text || "(sin texto)";
       const when = new Date(s.last.time * 1000).toLocaleTimeString();
       if (s.last.time !== lastPhotoTime) { lastPhotoTime = s.last.time; loadPhoto(); }
-      $("meta").textContent = modeNames[s.last.mode] + " · " + when + (s.last.mode === "leer" ? " · confianza " + Math.round(s.last.conf * 100) + "%" : "") + " · " + s.last.hint;
+      $("meta").textContent = (modeNames[s.last.mode] || s.last.mode) + " · " + when;
     }
-  } catch (e) { $("msg").textContent = e.message; }
+  } catch (e) { $("msg").textContent = e.message; $("login").style.display = "block"; }
 }
-$("save").onclick = () => { token = $("token").value.trim(); sessionStorage.setItem("token", token); refresh(); if (!timer) timer = setInterval(refresh, 2000); };
+function start() { refresh(); if (!timer) timer = setInterval(refresh, 2000); }
+$("save").onclick = () => { token = $("token").value.trim(); store("token", token); $("login").style.display = "none"; start(); };
 document.querySelectorAll("#modes button").forEach(b => b.onclick = () => send({ mode: b.dataset.mode }));
 $("now").onclick = () => send({ capture_now: true });
 $("auto").onclick = () => send({ auto: $("auto").getAttribute("aria-pressed") !== "true" });
-$("vol").oninput = () => { $("volv").textContent = $("vol").value; clearTimeout(volTimer); volTimer = setTimeout(() => send({ volume: +$("vol").value }), 300); };
-if (token) { refresh(); timer = setInterval(refresh, 2000); }
+function setVol(v) { v = Math.max(0, Math.min(100, v)); $("vol").value = v; $("volv").textContent = v; clearTimeout(volTimer); volTimer = setTimeout(() => send({ volume: v }), 300); }
+$("vol").oninput = () => setVol(+$("vol").value);
+$("volm").onclick = () => setVol(+$("vol").value - 10);
+$("volp").onclick = () => setVol(+$("vol").value + 10);
+if (token) start();
 </script>
 </body>
 </html>

@@ -136,7 +136,67 @@ def play_audio(audio: bytes):
         )
 
 
-def speak_local(text: str):
+VOICE_CACHE = BASE_DIR / "voz_cache"
+
+# Frases fijas de los lentes: se piden una vez al servidor (voz clara de
+# Piper) y se guardan, para oir siempre la misma voz y sin esperar
+FIXED_PHRASES = [
+    "Lentes listos",
+    "Modo leer texto",
+    "Modo billetes",
+    "Modo describir",
+    "Te escucho",
+    "Procesando",
+    "Lectura automática activada",
+    "Lectura automática desactivada",
+    "Todavía no hay nada para repetir.",
+    "Ocurrió un error. Intenta de nuevo.",
+    "No pude hacer la pregunta. Intenta de nuevo.",
+]
+
+
+def _clear_voice(text: str) -> bytes:
+    """Audio de la voz clara (Piper del servidor), con cache en disco."""
+
+    import hashlib
+
+    VOICE_CACHE.mkdir(exist_ok=True)
+
+    cached = VOICE_CACHE / (hashlib.sha1(text.encode()).hexdigest() + ".wav")
+
+    if cached.exists():
+        return cached.read_bytes()
+
+    response = requests.post(
+        SERVER_URL + "/tts",
+        data={"text": text},
+        headers={"X-Token": API_TOKEN},
+        timeout=15,
+    )
+
+    response.raise_for_status()
+
+    audio = base64.b64decode(response.json()["audio"], validate=True)
+
+    cached.write_bytes(audio)
+
+    return audio
+
+
+def prefetch_phrases():
+    """Descarga las frases fijas si falta alguna (no es grave si falla)."""
+
+    for phrase in FIXED_PHRASES:
+        try:
+            _clear_voice(phrase)
+        except Exception as error:
+            print(f"[AVISO] Sin voz clara para '{phrase}': {error}")
+            return False
+
+    return True
+
+
+def _espeak(text: str):
 
     with tempfile.TemporaryDirectory() as folder:
 
@@ -155,6 +215,19 @@ def speak_local(text: str):
         )
 
         play_audio(audio_path.read_bytes())
+
+
+def speak_local(text: str):
+    """Dice una frase con la voz clara; si el servidor no responde y la frase
+    no esta guardada, usa espeak como respaldo."""
+
+    try:
+        audio = _clear_voice(text)
+    except Exception:
+        _espeak(text)
+        return
+
+    play_audio(audio)
 
 
 # ==============================
@@ -599,6 +672,8 @@ def main():
         if args.run:
 
             from controls import Controller, RemoteSync, run
+
+            prefetch_phrases()
 
             controller = Controller(
                 process=lambda mode, auto=False: process_once(

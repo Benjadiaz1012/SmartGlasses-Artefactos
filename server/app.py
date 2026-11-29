@@ -317,3 +317,8 @@ def process_image(
 # Preguntas habladas
 import ask_api  # noqa: E402
 app.include_router(ask_api.router)
+
+
+# Frases fijas con voz clara
+import tts_api  # noqa: E402
+app.include_router(tts_api.router)

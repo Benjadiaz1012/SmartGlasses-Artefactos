@@ -40,6 +40,7 @@ class Controller:
         self.led = None
         self.auto = False
         self.on_change = None  # callback(dict) para avisar al servidor
+        self.local_change_at = 0.0  # ultimo cambio hecho con el boton
         self._lock = threading.Lock()
 
     @property
@@ -147,8 +148,11 @@ class Controller:
             return
         try:
             self.index = (self.index + 1) % len(self.modes)
-            self.speak(f"Modo {MODE_NAMES.get(self.mode, self.mode)}")
+            self.local_change_at = time.monotonic()
+            # Primero se avisa al servidor: si no, la sincronizacion del panel
+            # lee el modo viejo y lo devuelve, y se oye "modo billetes, modo texto"
             self._notify({"mode": self.mode})
+            self.speak(f"Modo {MODE_NAMES.get(self.mode, self.mode)}")
         except Exception as error:  # noqa: BLE001
             print(f"[ERROR] {error}")
         finally:
@@ -231,7 +235,10 @@ class RemoteSync:
         ctl = self.controller
 
         mode = cfg.get("mode")
-        if mode in ctl.modes and mode != ctl.mode:
+        recently_local = (
+            time.monotonic() - getattr(ctl, "local_change_at", 0.0) < 10.0
+        )
+        if mode in ctl.modes and mode != ctl.mode and not recently_local:
             ctl.index = ctl.modes.index(mode)
             ctl.speak(f"Modo {MODE_NAMES.get(mode, mode)}")
 
@@ -266,7 +273,9 @@ def run(controller, remote=None, auto_interval=AUTO_INTERVAL):
     """Bucle principal para el servicio de systemd."""
     from signal import pause
 
-    attach_hardware(controller)
+    # Hay que conservar la referencia: gpiozero cierra el boton y el LED
+    # cuando el recolector de basura los descarta
+    controller.hardware = attach_hardware(controller)
     if remote:
         threading.Thread(target=remote.loop, daemon=True).start()
     threading.Thread(
