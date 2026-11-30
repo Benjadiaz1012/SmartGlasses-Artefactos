@@ -115,7 +115,7 @@ Todos los endpoints salvo `/`, `/health` y `/panel` requieren la cabecera `X-Tok
 | `GET /panel` | Sirve la interfaz web de control (`/panel#token=TU_TOKEN` guarda el acceso). |
 | `GET /state` | Devuelve configuración actual, última lectura y estado de conexión de los lentes. |
 | `GET /last-image` | Devuelve la miniatura JPEG de la última foto procesada. |
-| `GET` /`POST /config` | Sincroniza modo, volumen, lectura automática y disparo remoto entre panel y Pi. |
+| `GET` / `POST /config` | Sincroniza modo, volumen, lectura automática y disparo remoto entre panel y Pi. |
 
 ---
 

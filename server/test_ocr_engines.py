@@ -1,6 +1,8 @@
 """Pruebas del motor OCR intercambiable."""
 from PIL import Image
 import ocr
+from PIL import ImageDraw, ImageFont
+from pathlib import Path
 
 # 1) agrupacion en renglones: orden de lectura correcto aunque lleguen desordenados
 box = lambda x, y, w=80, h=20: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
@@ -15,8 +17,16 @@ assert orden == ["Hola", "mundo", "segunda", "linea"], orden
 
 # 2) tesseract sigue igual por defecto
 im = Image.new("RGB", (400, 120), "white")
-from PIL import ImageDraw, ImageFont
-ImageDraw.Draw(im).text((20, 30), "Hola mundo", fill="black", font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 48))
+
+font_path = next(
+    (p for p in (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "C:/Windows/Fonts/arial.ttf",
+    ) if Path(p).is_file()),
+    None,
+)
+font = ImageFont.truetype(font_path, 48) if font_path else ImageFont.load_default()
+ImageDraw.Draw(im).text((20, 30), "Hola mundo", fill="black", font=font)
 r = ocr.extract_text(im)
 assert "Hola" in r["text"] and r["words"] >= 2, r
 

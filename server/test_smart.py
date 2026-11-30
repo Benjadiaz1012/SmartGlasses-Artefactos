@@ -30,7 +30,26 @@ from fastapi.testclient import TestClient
 import preprocess, smart_ocr, speech
 from app import app
 
-FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+from pathlib import Path
+
+def _find_font() -> str | None:
+    candidates = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "C:/Windows/Fonts/arial.ttf",
+        "C:/Windows/Fonts/segoeui.ttf",
+    ]
+    for path in candidates:
+        if Path(path).is_file():
+            return path
+    return None
+
+FONT = _find_font()
+
+def _load_font(size: int):
+    if FONT:
+        return ImageFont.truetype(FONT, size)
+    return ImageFont.load_default()
+
 LINES = ["Tome una tableta cada ocho horas", "despues de los alimentos.",
          "Mantengase fuera del alcance", "de los ninos. Consulte a su medico."]
 
@@ -47,7 +66,7 @@ def scene(size=34, blur=0, angle=0, bright=1.0, seed=1, text=True):
     if text:
         paper = Image.new("RGB", (900, 520), (238, 238, 232))
         pd = ImageDraw.Draw(paper)
-        f = ImageFont.truetype(FONT, size)
+        f = _load_font(size)
         y = 50
         for ln in LINES:
             pd.text((40, y), ln, fill=(25, 25, 25), font=f)
