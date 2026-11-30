@@ -22,9 +22,7 @@ from PIL import Image, ImageOps
 from dotenv import load_dotenv
 
 
-# ==============================
 # CONFIGURACION
-# ==============================
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -84,10 +82,7 @@ AUDIO_LEAD_SECONDS = float(
 PROCESSING_CUE = os.getenv("PROCESSING_CUE", "1") == "1"
 
 
-# ==============================
 # REPRODUCCION DE AUDIO
-# ==============================
-
 def pad_wav_start(audio: bytes, seconds: float) -> bytes:
     """Antepone silencio a un WAV conservando sus parametros."""
 
@@ -230,9 +225,7 @@ def speak_local(text: str):
     play_audio(audio)
 
 
-# ==============================
 # CAPTURA DE FOTOGRAFIAS
-# ==============================
 
 def rotate_file(image_path: Path, degrees_clockwise: int):
     """Gira un JPEG 90 o 270 grados en sentido horario."""
@@ -314,9 +307,7 @@ def capture(image_path: Path):
     print("[CAMARA] Imagen capturada.")
 
 
-# ==============================
 # EVALUACION DE NITIDEZ
-# ==============================
 
 def calculate_sharpness(image_path: Path):
 
@@ -340,9 +331,7 @@ def calculate_sharpness(image_path: Path):
     return float(np.var(laplacian))
 
 
-# ==============================
 # COMUNICACION CON EL SERVIDOR
-# ==============================
 
 def ask_server(image_path: Path, mode: str):
 
@@ -373,9 +362,7 @@ def ask_server(image_path: Path, mode: str):
     return result
 
 
-# ==============================
 # PREGUNTAS POR VOZ
-# ==============================
 
 # Microfono I2S (ver "arecord -l") y segundos que se graba cada pregunta
 MIC_DEVICE = os.getenv("MIC_DEVICE", "plughw:0,0")
@@ -439,9 +426,7 @@ def ask_by_voice(seconds: float = ASK_SECONDS):
     return result
 
 
-# ==============================
 # PROCESAMIENTO PRINCIPAL
-# ==============================
 
 _last_text = ""
 
@@ -619,9 +604,7 @@ def process_once(mode="leer", ignore_blur=False, auto=False):
         return audio
 
 
-# ==============================
 # PUNTO DE ENTRADA
-# ==============================
 
 def main():
 
