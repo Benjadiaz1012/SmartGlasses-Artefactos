@@ -14,7 +14,7 @@ load_dotenv(BASE_DIR / ".env")
 
 SERVER_URL = os.getenv(
     "GLASSES_SERVER",
-    "http://127.0.0.1:8000"
+    "http://127.0.0.1:8010"
 ).rstrip("/") + "/process"
 
 API_TOKEN = os.getenv("API_TOKEN", "")
