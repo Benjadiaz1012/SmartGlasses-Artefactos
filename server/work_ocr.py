@@ -48,18 +48,22 @@ def model_name(engine):
 
 
 def _request(image, model, deadline):
-    url = os.getenv("WORK_OCR_URL", "http://100.113.227.97/v1").strip().rstrip("/")
+    url = os.getenv("WORK_OCR_URL", "").strip().rstrip("/")
+    if not url or not model:
+        return ""
     if not url.endswith("/chat/completions"):
         if not url.endswith("/v1"):
             url += "/v1"
         url += "/chat/completions"
+
     key = os.getenv("WORK_OCR_KEY", "").strip()
     if not key:
-        key_file = os.getenv("WORK_OCR_KEY_FILE") or os.getenv("OCR_PROXY_KEY_FILE")
-        key = Path(key_file or "~/.config/opencode/ania.key").expanduser().read_text(
-            encoding="utf-8"
+        key_file = (
+            os.getenv("WORK_OCR_KEY_FILE") or os.getenv("OCR_PROXY_KEY_FILE") or ""
         ).strip()
-    if not key or not model:
+        if key_file:
+            key = Path(key_file).expanduser().read_text(encoding="utf-8").strip()
+    if not key:
         return ""
 
     with BytesIO() as jpeg:

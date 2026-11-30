@@ -22,9 +22,7 @@ from PIL import Image, ImageOps
 from dotenv import load_dotenv
 
 
-# ==============================
 # CONFIGURACION
-# ==============================
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -333,9 +331,7 @@ def calculate_sharpness(image_path: Path):
     return float(np.var(laplacian))
 
 
-# ==============================
 # COMUNICACION CON EL SERVIDOR
-# ==============================
 
 def ask_server(image_path: Path, mode: str):
 
@@ -366,9 +362,7 @@ def ask_server(image_path: Path, mode: str):
     return result
 
 
-# ==============================
 # PREGUNTAS POR VOZ
-# ==============================
 
 # Microfono I2S (ver "arecord -l") y segundos que se graba cada pregunta
 MIC_DEVICE = os.getenv("MIC_DEVICE", "plughw:0,0")
@@ -432,9 +426,7 @@ def ask_by_voice(seconds: float = ASK_SECONDS):
     return result
 
 
-# ==============================
 # PROCESAMIENTO PRINCIPAL
-# ==============================
 
 _last_text = ""
 
@@ -612,9 +604,7 @@ def process_once(mode="leer", ignore_blur=False, auto=False):
         return audio
 
 
-# ==============================
 # PUNTO DE ENTRADA
-# ==============================
 
 def main():
 
