@@ -1,10 +1,10 @@
 # Lentes inteligentes para baja visión
 
-Estado de `feature/botones` al 29 de noviembre de 2026. La referencia de código es `544c252`, que incorpora la pregunta por voz, el nuevo patrón del botón y el servicio de usuario. `bd11bf8` incorpora el OCR del laboratorio y el benchmark. `1664330` integra los ajustes de carga y diagnóstico de Gemma con los nuevos prompts y la salida en texto plano.
+Estado de `feature/botones` al 29 de noviembre de 2026. La referencia de código más reciente es `0070898`, que añade la voz clara para los avisos fijos, la corrección del cambio de modo y el panel de alto contraste. `544c252` incorporó la pregunta por voz, el nuevo patrón del botón y el servicio de usuario. `bd11bf8` incorpora el OCR del laboratorio y el benchmark. `1664330` integra los ajustes de carga y diagnóstico de Gemma con los nuevos prompts y la salida en texto plano.
 
 ## Arquitectura
 
-- **Raspberry Pi Zero 2 W.** La cámara CSI IMX708 toma la foto mediante `rpicam-still`. El micrófono I2S INMP441 graba con ALSA (`arecord`). `glasses.py` envía fotos y preguntas al servidor y reproduce el WAV recibido con `paplay` por los audífonos Bluetooth. `controls.py` gestiona el botón en GPIO17 y el LED en GPIO22. Los avisos locales usan `espeak-ng`.
+- **Raspberry Pi Zero 2 W.** La cámara CSI IMX708 toma la foto mediante `rpicam-still`. El micrófono I2S INMP441 graba con ALSA (`arecord`). `glasses.py` envía fotos y preguntas al servidor y reproduce el WAV recibido con `paplay` por los audífonos Bluetooth. `controls.py` gestiona el botón en GPIO17 y el LED en GPIO22. Los avisos fijos (por ejemplo «Modo billetes» o «Te escucho») usan la voz de Piper: la Pi los pide a `POST /tts` la primera vez y los guarda en `~/lentes/voz_cache/`. `espeak-ng` queda solo como respaldo si el servidor no responde y la frase no está guardada.
 - **Laptop.** FastAPI con Uvicorn, en el puerto **8010** para este montaje. EasyOCR y Tesseract reconocen texto, Piper sintetiza voz y Gemma se consulta mediante la API de Ollama. `faster-whisper` transcribe las preguntas de voz. Opcionalmente, el servidor consulta el OCR del laboratorio.
 - **Red y panel.** La Pi inicia las peticiones a la laptop por Wi-Fi. La laptop y la Pi deben poder comunicarse en la misma red. Para un hotspot, usar 2,4 GHz y comprobar la IP de la laptop con `hostname -I`. El navegador abre `http://IP_LAPTOP:8010/panel`.
 
@@ -78,7 +78,7 @@ systemctl --user daemon-reload
 sudo loginctl enable-linger "$USER"
 systemctl --user enable --now lentes.service
 systemctl --user status lentes.service
-journalctl --user -u lentes.service -f
+tail -f ~/lentes/lentes.log
 ```
 
 La unidad lee `~/lentes/.env`, intenta conectar los audífonos, inicia `glasses.py --run` y reinicia el proceso al salir. Para ensayar el modo manual con la unidad instalada, detenerla primero con `systemctl --user stop lentes.service`.

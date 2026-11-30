@@ -261,3 +261,5 @@ __marimo__/
 .streamlit/secrets.toml
 tools/bank_sintetico/
 server/fotos_recibidas/
+server/audio_recibido/
+voz_cache/
