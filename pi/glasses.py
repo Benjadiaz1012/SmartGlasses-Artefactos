@@ -84,10 +84,7 @@ AUDIO_LEAD_SECONDS = float(
 PROCESSING_CUE = os.getenv("PROCESSING_CUE", "1") == "1"
 
 
-# ==============================
 # REPRODUCCION DE AUDIO
-# ==============================
-
 def pad_wav_start(audio: bytes, seconds: float) -> bytes:
     """Antepone silencio a un WAV conservando sus parametros."""
 
@@ -230,9 +227,7 @@ def speak_local(text: str):
     play_audio(audio)
 
 
-# ==============================
 # CAPTURA DE FOTOGRAFIAS
-# ==============================
 
 def rotate_file(image_path: Path, degrees_clockwise: int):
     """Gira un JPEG 90 o 270 grados en sentido horario."""
@@ -314,9 +309,7 @@ def capture(image_path: Path):
     print("[CAMARA] Imagen capturada.")
 
 
-# ==============================
 # EVALUACION DE NITIDEZ
-# ==============================
 
 def calculate_sharpness(image_path: Path):
 
